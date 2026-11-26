@@ -2,7 +2,8 @@
 
 A bootloader for microcontrollers that you configure like a Linux kernel. It runs on the
 RP2040 and RP2350, STM32, Nordic nRF51 and nRF52, Microchip SAM D21 and D51, and classic
-AVRs such as the ATmega328P on an Arduino Uno.
+AVRs such as the ATmega328P on an Arduino Uno. (I would add more Microcontrollers but tbh
+I am at the limit of my knowledge, not used to PIC etc fully yet)
 
 You run **MuConfigurator** (`python muconfigurator.py`), pick your board, switch features
 on or off, and build. The binary contains only what you picked. Change your mind later,
