@@ -1,5 +1,7 @@
 # MimiBoot-Mu
 
+> This project is actively maintained by me! It's not a one off AI nmade project. I use this project to dogfood other projects and I intend to keep developing it. Not trying to reinvent the wheel - proper bootloaders exist, this project exists because me and my friends needed a custom solution that's cross-platform. I am just slow on progress because boards are expensive and I have limited ability to test hardware support.
+
 A bootloader for microcontrollers that you configure like a Linux kernel. It runs on the
 RP2040 and RP2350, STM32, Nordic nRF51 and nRF52, Microchip SAM D21 and D51, and classic
 AVRs such as the ATmega328P on an Arduino Uno. (I would add more Microcontrollers but tbh
