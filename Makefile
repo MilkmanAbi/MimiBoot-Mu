@@ -5,7 +5,7 @@
 #   make                        build into O (default build/<board>)
 #   make savedefconfig olddefconfig check show space layout
 #   make matrix BOARDS='nucleo-*' PRESETS=defaults,minimal J=4
-#   make test                   the host tests; test-all: QEMU, simavr, CMake too
+#   make test                   the host tests; test-all: every board, QEMU, simavr, CMake too
 #
 # CONFIG=file picks another config (default .config); O=dir the output folder.
 
@@ -54,12 +54,10 @@ boards help-boards:
 	$(MU) boards
 
 test:
-	python3 tests/run.py && python3 tests/test_profiles.py && python3 tests/test_mu.py && \
-	python3 tests/test_muconfigurator.py && python3 tests/test_tools.py
+	python3 tests/all.py --quick
 
-test-all: test
-	python3 tests/test_muconfigurator.py --build-all && python3 tests/qemu/test_qemu.py && \
-	python3 tests/qemu/test_riscv.py && python3 tests/avr/test_avr.py && python3 tests/test_cmake.py
+test-all:
+	python3 tests/all.py
 
 clean:
 	rm -rf build/

@@ -27,7 +27,7 @@ jobs:
         run: python tests/run.py
       - name: feature profiles (the core with options switched off)
         run: python tests/test_profiles.py
-      - name: SAM D flash driver against a register model
+      - name: SAM D and STM32 flash drivers against register models
         run: python tests/test_sim_flash.py
       - name: host tools
         run: python tests/test_tools.py
@@ -94,6 +94,8 @@ jobs:
           pip install imgtool pyserial smp==4.3.0
       - name: boot tests
         run: python tests/qemu/test_qemu.py
+      - name: how deep the stack gets, against its budget
+        run: python tests/qemu/test_stack.py
 
   riscv:
     name: RISC-V (QEMU virt)

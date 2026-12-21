@@ -166,12 +166,14 @@ Then read [before you flash](https://milkmaidabi.github.io/MimiBoot-Mu-Docs/befo
 
 ## Tests
 
+`python tests/all.py` runs them all (`--quick`: without boards and emulators). One by one:
+
 ```
 python tests/run.py                              # the core on the host
 python tests/test_profiles.py                    # the core with features switched off
 python tests/test_muconfigurator.py --build-all  # the configurator; every board compiles
 python tests/qemu/test_qemu.py                   # STM32 and nRF51 in QEMU
-python tests/test_sim_flash.py                   # SAM D flash driver against a model
+python tests/test_sim_flash.py                   # SAM D and STM32 flash drivers against models
 python tests/avr/test_avr.py                     # AVR in simavr with avrdude (Linux/WSL)
 python tests/fuzz/run_fuzz.py                    # libFuzzer on the input parsers (Linux)
 ```

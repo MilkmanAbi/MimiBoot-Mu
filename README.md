@@ -68,8 +68,8 @@ split costs no bytes.
 | megaAVR (micro kernel) | every board builds at the same size as MimiBoot-Mu Lite (Uno 1604 B); runs in simavr with real avrdude uploads |
 | RISC-V (QEMU virt) | boots in place from flash bank 0 with its slots on bank 1, boot log and uploads through the CFI driver, trial rollback, all in QEMU; built by `mu` from the board's own recipe |
 
-Known problems carried over from MimiBoot-Mu are listed in [BUGS.md](BUGS.md);
-they are fixed after the port reaches parity, each with a regression test.
+[BUGS.md](BUGS.md) lists every bug found so far, in MimiBoot-Mu's code and since,
+with what it did and the test that keeps it fixed.
 
 ## Configuring and building
 
@@ -91,14 +91,11 @@ compilers make some boards too big for their regions. The RISC-V board needs
 riscv64-unknown-elf-gcc with picolibc.
 
 ```
-python3 tests/run.py                         # the kernel on the host: simulated flash, power cuts, crypto
-python3 tests/test_profiles.py               # the kernel with features switched off
-python3 tests/test_mu.py                     # the Kconfig tree and the mu commands
-python3 tests/test_muconfigurator.py --build-all
-python3 tests/test_cmake.py                  # the CMake module: build, rebuild, boot in QEMU
-python3 tests/qemu/test_qemu.py              # STM32 + nRF51 in QEMU
-python3 tests/qemu/test_riscv.py             # RISC-V in QEMU
-python3 tests/avr/test_avr.py                # the micro kernel in simavr with avrdude
+python3 tests/all.py --quick     # a minute or two: the kernel on a simulated board (power cuts, crypto,
+                                 # flash drivers, features switched off), the tools
+python3 tests/all.py             # and everything else: every board built, QEMU, simavr, CMake, stack depth
+python3 tests/all.py --list      # the suites; name some to run just those
+python3 tests/all.py --fuzz 60   # fuzz the input parsers too, 60 s each
 ```
 
 ## License
