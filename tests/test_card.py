@@ -128,6 +128,8 @@ def main() -> int:
                 "crowded root": lambda p: card(p, 32, 40, {U: v1}, per=1, before=many),
                 "crowded root, fat16": lambda p: card(p, 16, 20, {U: v1}, before=many[:120]),
                 # --- nothing there
+                "many images": lambda p: card(p, 32, 40, {U: v2, "notes.txt": b"hello", "another.mimg": image("0.9.0", seed=7),
+                                                         "other board\u00e9.mimg": image("3.0.0", target="other")}, per=1, dirs=["old"]),
                 "empty card": lambda p: card(p, 16, 20, {}),
                 "another name": lambda p: card(p, 16, 20, {"update.mimg.bak": v1, "my update.mimg": v1, "update.mim": v1}),
                 "a folder of that name": lambda p: card(p, 16, 20, {}, dirs=[U]),
@@ -161,7 +163,7 @@ def main() -> int:
                    [("test", n, "refused", None) for n in no] + \
                    [("test", "signed", "signed", None), ("test", "fat16", "unsigned", None), ("test", "signed by a stranger", "unsigned", None),
                     ("test", "encrypted", "encrypted", None), ("short", "short", "installs", None), ("mcuboot", "raw firmware", "refused", None),
-                    ("test", "fat32, partitioned", "updates", "fat16"), ("test", "fat32, partitioned", "console", "fat16"),
+                    ("test", "fat32, partitioned", "updates", "fat16"), ("test", "many images", "console", "fat16"),
                     ("test", "fat32, partitioned", "cuts", "fat16"),
                     ("test", "fat32, partitioned", "reads", "fat16, partitioned")]
             if made["zephyr"].exists():

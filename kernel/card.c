@@ -120,19 +120,27 @@ static int copy(const sly_platform_t* q, const sly_platform_t* p, int slot, uint
     return sly_flash_program(p, to, first, sizeof first);
 }
 
-static int from_file(const sly_platform_t* p, sly_bcl_t* log, card_t* c, int slot, int how) {
-    static sly_slot_info_t in;
-    static sly_layout_t one;
-    sly_flash_t dev = { .name = "card", .read = file_read, .xip_base = SLY_NO_XIP, .priv = c };
-    sly_platform_t q = *p;
+// The file as a board with one slot, and what is in it
+typedef struct { sly_platform_t p; sly_flash_t dev; sly_layout_t layout; } file_board_t;
+static bool file_image(const sly_platform_t* p, card_t* c, file_board_t* q, sly_slot_info_t* in) {
+    q->p = *p;
+    q->dev = (sly_flash_t){ .name = "card", .read = file_read, .xip_base = SLY_NO_XIP, .priv = c };
+    q->layout = *p->layout;
+    q->layout.n_slots = 1;
+    q->layout.slot[0] = (sly_slot_def_t){ 0, c->file.size, SLY_ROLE_AUX, "card" };
+    q->p.layout = &q->layout;
+    q->p.flash = &q->dev;
+    return sly_image_read_header(&q->p, 0, in) == SLY_OK && in->fmt != SLY_FMT_RAW;      // (raw: no hash to check it with)
+}
+
+static file_board_t board;
+static sly_slot_info_t in;
+
+static int from_file(const sly_platform_t* p, sly_bcl_t* log, card_t* c, const char* file, int slot, int how) {
+    const sly_platform_t* q = &board.p;
     uint32_t size = c->file.size;
-    one = *p->layout;
-    one.n_slots = 1;
-    one.slot[0] = (sly_slot_def_t){ 0, size, SLY_ROLE_AUX, "card" };
-    q.layout = &one;
-    q.flash = &dev;
-    if (sly_image_read_header(&q, 0, &in) != SLY_OK || in.fmt == SLY_FMT_RAW) {     // (raw: no hash to check it with)
-        sly_printf(p, "card: %s isn't an image\n", SLY_CARD_FILE);
+    if (!file_image(p, c, &board, &in)) {
+        sly_printf(p, "card: %s isn't an image\n", file);
         return SLY_E_CORRUPT;
     }
     if (in.fmt == SLY_FMT_NATIVE) size = in.hdr.payload_offset + in.hdr.payload_size;
@@ -140,7 +148,7 @@ static int from_file(const sly_platform_t* p, sly_bcl_t* log, card_t* c, int slo
     char v[16];
     version_text(in.hdr.version, v);
     const char* no = refuse(p, log, &in, size, slot, how);
-    sly_printf(p, "card: %s: %.32s %s%s%s\n", SLY_CARD_FILE, in.hdr.name, v, no ? ": " : "", no ? no : "");
+    sly_printf(p, "card: %s: %.32s %s%s%s\n", file, in.hdr.name, v, no ? ": " : "", no ? no : "");
     if (no || how == SLY_CARD_LOOK) return no ? SLY_E_REFUSED : SLY_E_BADARG;
     if (in.fmt == SLY_FMT_NATIVE && (in.hdr.flags & SLY_IMG_F_ENCRYPTED)) {
 #if CONFIG_ENCRYPTED_IMAGES
@@ -149,15 +157,15 @@ static int from_file(const sly_platform_t* p, sly_bcl_t* log, card_t* c, int slo
         if (!c->enc) { sly_printf(p, "card: encrypted, and not for this board's key\n"); return SLY_E_UNSUPP; }
     }
     sly_printf(p, "card: checking it...\n");
-    int rc = sly_image_check_sig(&q, &in);
-    if (rc == SLY_OK) rc = sly_image_verify(&q, 0, &in);
+    int rc = sly_image_check_sig(q, &in);
+    if (rc == SLY_OK) rc = sly_image_verify(q, 0, &in);
     if (rc != SLY_OK) {
         sly_printf(p, "card: %s, nothing installed\n", rc == SLY_E_SIGNATURE ? "not signed with a key this board trusts"
                                                      : rc == SLY_E_IO ? "read error" : "damaged");
         return rc;
     }
     sly_printf(p, "card: installing it in slot %s...\n", sly_slot_name(p, slot));
-    rc = copy(&q, p, slot, size, &in);
+    rc = copy(q, p, slot, size, &in);
     // what landed (here, not in copy(): a signature check takes most of the stack there is)
     if (rc == SLY_OK && (sly_image_read_header(p, slot, &in) != SLY_OK || sly_image_check_sig(p, &in) != SLY_OK ||
                          sly_image_verify(p, slot, &in) != SLY_OK)) rc = SLY_E_CORRUPT;
@@ -173,20 +181,40 @@ static int from_file(const sly_platform_t* p, sly_bcl_t* log, card_t* c, int slo
     return rc;
 }
 
-int sly_card_update(const sly_platform_t* p, sly_bcl_t* log, int slot, int how) {
+// Every image in the card's top folder
+static int list(const sly_platform_t* p, card_t* c) {
+    static sly_fat_dir_t d;
+    int rc, n = 0;
+    sly_fat_dir(&c->fs, &d);
+    while ((rc = sly_fat_next(&c->fs, &d, &c->file)) == SLY_OK) {
+        if (!file_image(p, c, &board, &in)) continue;
+        char v[16];
+        version_text(in.hdr.version, v);
+        bool ours = !strncmp(in.hdr.target, p->target, sizeof(in.hdr.target));
+        sly_printf(p, "  %-24s %.32s %s%s\n", d.name, in.hdr.name, v, ours ? "" : "  (another board's)");
+        n++;
+    }
+    if (!n) sly_printf(p, "card: no images in its top folder\n");
+    return rc == SLY_E_BADARG ? SLY_OK : rc;
+}
+
+int sly_card_update(const sly_platform_t* p, sly_bcl_t* log, const char* file, int slot, int how) {
     static card_t c;
     if (!p->card) return SLY_E_UNSUPP;
     memset(&c, 0, sizeof(c));
+    if (!file) file = SLY_CARD_FILE;
     bool ask = how != SLY_CARD_NEWER;                           // at power-up, no card or no file is nothing to talk about
     int rc = p->card->open(p->card);
     if (rc != SLY_OK) {
         if (ask) sly_printf(p, rc == SLY_E_TIMEOUT ? "card: none there\n" : "card: not one this can read\n");
     } else if ((rc = sly_fat_mount(&c.fs, p->card)) != SLY_OK) {
         if (ask) sly_printf(p, rc == SLY_E_IO ? "card: read error\n" : "card: no FAT16 / FAT32 on it (exFAT? format it as FAT32)\n");
-    } else if ((rc = sly_fat_open(&c.fs, SLY_CARD_FILE, &c.file)) != SLY_OK) {
-        if (ask) sly_printf(p, "card: no %s in its top folder\n", SLY_CARD_FILE);
+    } else if (how == SLY_CARD_LIST) {
+        rc = list(p, &c);
+    } else if ((rc = sly_fat_open(&c.fs, file, &c.file)) != SLY_OK) {
+        if (ask) sly_printf(p, rc == SLY_E_IO ? "card: read error\n" : "card: no %s in its top folder\n", file);
     } else {
-        rc = from_file(p, log, &c, slot, how);
+        rc = from_file(p, log, &c, file, slot, how);
     }
     sly_aes_clear(&sly_upload_key);
     p->card->close(p->card);

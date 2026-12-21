@@ -43,11 +43,15 @@ then it is only done when asked.
 ## By hand
 
 - In the menu: `i`, install from card.
-- On the command line: `card` says what is on it, `card install [slot]` installs it.
+- On the command line: `card` lists the images in the top folder, and says what would
+  happen with `update.mimg`. `card install` installs that one, `card install old.mimg`
+  another, and `card install old.mimg a` in a slot of your choice. So one card can
+  carry any number of versions, and firmware for several boards: each only takes its own.
 
 Asked for by hand, the version doesn't matter: an older image or one that failed
 before is installed, and gets its trial boots. The rollback floor (`ANTI_ROLLBACK`)
-still holds. The recovery image needs `card install g force`.
+still holds. The recovery image needs `card install recovery.mimg g force`. A name with
+spaces can't be typed there: use its short one, `MYFIRM~1.MIM`.
 
 If nothing seems to happen at power-up, `card` tells you why ("not newer than what
 is installed" is the usual reason: raise `--version`).

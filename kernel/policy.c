@@ -1123,7 +1123,7 @@ void sly_main(const sly_platform_t *p) {
 #endif
 #if CONFIG_CARD_UPDATE
         if (!card_read && !blind) // an update on a card: in its slot before the decision is made
-            sly_card_update(p, &log, -1, SLY_CARD_NEWER);
+            sly_card_update(p, &log, NULL, -1, SLY_CARD_NEWER);
 #endif
         card_read = true;
         sly_boot_progress(3);

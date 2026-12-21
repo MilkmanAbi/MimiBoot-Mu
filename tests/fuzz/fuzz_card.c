@@ -1,12 +1,13 @@
 /*
  * Fuzz target: an SD card is whatever someone plugs in. The input is up to 32
  * sectors and where they are; the rest of the card is zeros. The board looks for an
- * update on it as at power-up (or, flag bit 0, as if asked), and boots.
+ * update on it as at power-up (flag bit 0: as if asked; bit 2: lists what is there).
  * Whatever is on the card, the image that was confirmed must stay bootable, and
  * nothing may be installed that doesn't check out.
  */
 #include "tests/sim_port.h"
 #include "sly/block.h"
+#include <stdlib.h>
 #include <string.h>
 
 static uint32_t where[32];
@@ -16,7 +17,7 @@ static int c_open(const sly_block_t* b) { (void)b; return SLY_OK; }
 static void c_close(const sly_block_t* b) { (void)b; }
 static int c_read(const sly_block_t* b, uint32_t lba, uint8_t out[512]) {
     (void)b;
-    if (++reads > 200000) __builtin_trap();         // a chain that goes round and round
+    if (++reads > 2000000) abort();         // a chain that goes round and round
     memset(out, 0, 512);
     for (int i = 0; i < 32; i++) if (where[i] == lba) { memcpy(out, what[i], 512); break; }
     return SLY_OK;
@@ -29,7 +30,7 @@ static void update(void* x) {
     (void)x;
     static sly_bcl_t log;
     sly_bcl_load(&log, &sim_port);
-    installed = sly_card_update(&sim_port, &log, -1, how) == SLY_OK;
+    installed = sly_card_update(&sim_port, &log, NULL, -1, how) == SLY_OK && how != SLY_CARD_LIST;
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t* d, size_t n) {
@@ -40,7 +41,7 @@ int LLVMFuzzerTestOneInput(const uint8_t* d, size_t n) {
     sim_port.card = &card;
     sim.out_len = 0;
     sim_trust.require_signature = d[1] & 1;
-    how = d[0] & 1 ? SLY_CARD_FORCE : SLY_CARD_NEWER;
+    how = d[0] & 4 ? SLY_CARD_LIST : d[0] & 1 ? SLY_CARD_FORCE : SLY_CARD_NEWER;
     memcpy(where, d + 2, sizeof where);
     size_t left = n - 2 - sizeof where;
     memset(what, 0, sizeof what);
@@ -63,7 +64,7 @@ int LLVMFuzzerTestOneInput(const uint8_t* d, size_t n) {
             sly_slot_info_t in;
             ok |= sly_image_read_header(&sim_port, s, &in) == SLY_OK && sly_image_verify(&sim_port, s, &in) == SLY_OK;
         }
-        if (!ok) __builtin_trap();
+        if (!ok) abort();
     }
     sim_trust.require_signature = false;
     return 0;

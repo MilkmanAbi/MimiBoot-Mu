@@ -364,9 +364,10 @@ int  sly_update_slot(const sly_platform_t* p, const sly_bcl_t* log);
 #define SLY_CARD_LOOK    0      /* just say what is on the card */
 #define SLY_CARD_NEWER   1      /* install it if it is newer than what is here (at power-up) */
 #define SLY_CARD_FORCE   2      /* install it: someone asked for this one */
-/* slot: where to (-1: sly_update_slot()). SLY_OK: installed, the next decision will find it;
+#define SLY_CARD_LIST    3      /* say which images are on it */
+/* file: its name (NULL: SLY_CARD_FILE). slot: where to (-1: sly_update_slot()). SLY_OK: installed, the next decision will find it;
  * SLY_E_BADARG: nothing to do. Says what it finds on the console (at power-up only if there is a file). */
-int  sly_card_update(const sly_platform_t* p, sly_bcl_t* log, int slot, int how);
+int  sly_card_update(const sly_platform_t* p, sly_bcl_t* log, const char* file, int slot, int how);
 
 /* the flash-slot sink (ctx = sly_slot_sink_t*) */
 typedef struct { const sly_platform_t* p; int slot; sly_image_hdr_t hdr; } sly_slot_sink_t;

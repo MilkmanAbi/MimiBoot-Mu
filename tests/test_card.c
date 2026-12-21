@@ -51,7 +51,7 @@ static void confirm_fn(void* x) { (void)x; sly_client_init(&sim_port); sly_clien
 static void confirm(void) { sim.self_slot = sim.booted_slot; sim_guard(confirm_fn, NULL); }
 
 static int force_rc, force_slot;
-static void force_fn(void* x) { (void)x; sly_bcl_t b; sly_bcl_load(&b, &sim_port); force_rc = sly_card_update(&sim_port, &b, force_slot, SLY_CARD_FORCE); }
+static void force_fn(void* x) { (void)x; sly_bcl_t b; sly_bcl_load(&b, &sim_port); force_rc = sly_card_update(&sim_port, &b, NULL, force_slot, SLY_CARD_FORCE); }
 static int force(int slot) { force_slot = slot; force_rc = 99; sim_guard(force_fn, NULL); return force_rc; }
 
 static void board(void) { sim_reset(); sim_port.card = &card; }
@@ -132,8 +132,11 @@ int main(int argc, char** argv) {
         insert(argv[1]);
         static const struct { const char *keys, *says; int slot; } t[] = {
             { "i", "installed", SLY_SLOT_B }, { "ccard\rexit\r", "card 1.1.0", SLY_SLOT_B },
-            { "ccard install g\rexit\r", "card install g force", SLY_SLOT_B }, { "ccard install zz\rexit\r", "card install [slot]", SLY_SLOT_B },
-            { "ccard install a\rexit\r", "installed", SLY_SLOT_A } };
+            { "ccard install g\rexit\r", "card install g force", SLY_SLOT_B }, { "ccard install zz\rexit\r", "no zz in its top folder", SLY_SLOT_B },
+            { "ccard install zz yy\rexit\r", "card install [file] [slot]", SLY_SLOT_B },
+            { "ccard\rexit\r", "another.mimg", SLY_SLOT_B }, { "ccard\rexit\r", "OTHERB~1.MIM", SLY_SLOT_B }, { "ccard\rexit\r", "(another board's)", SLY_SLOT_B },
+            { "ccard install Another.mimg a\rexit\r", "installed", SLY_SLOT_A }, { "ccard install OTHERB~1.MIM\rexit\r", "for another board", SLY_SLOT_A },
+            { "ccard install b\rexit\r", "installed", SLY_SLOT_B } };
         for (unsigned i = 0; i < sizeof t / sizeof t[0]; i++) {
             sim_port.card = &card;
             sim.console = sim.button = true;

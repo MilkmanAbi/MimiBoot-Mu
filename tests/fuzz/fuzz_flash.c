@@ -19,6 +19,7 @@
 #include "tests/sim_port.h"
 #include "tests/gen_signed.h"
 #include <stddef.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const struct { uint32_t off, len; } region[] = {
@@ -122,7 +123,7 @@ int LLVMFuzzerTestOneInput(const uint8_t* d, size_t n) {
         uint32_t after[SLY_FLOOR_COUNT];
         sly_floor_get(&sim_port, after);
         for (int w = 0; w < SLY_FLOOR_COUNT; w++)     // a compaction never lowers a floor
-            if (after[w] < fl[w]) __builtin_trap();
+            if (after[w] < fl[w]) abort();
     }
 #if CONFIG_RUN_SLOT
     if (d[0] & 64) {
@@ -133,7 +134,7 @@ int LLVMFuzzerTestOneInput(const uint8_t* d, size_t n) {
 #endif
     sim_guard(decide, NULL);
 #if CONFIG_RUN_SLOT
-    if (sim.ran_garbage) __builtin_trap();
+    if (sim.ran_garbage) abort();
     sim_run_slot_mode(false);
 #endif
     sim_two_stage(false, NULL);

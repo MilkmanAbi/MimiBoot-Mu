@@ -640,8 +640,8 @@ static const char* help =
     "  erase <slot>            wipe a slot (asks first)\n"
     "  cfg show|recv|reset     the boot config\n"
 #if CONFIG_CARD_UPDATE
-    "  card                    what is on the SD card (" SLY_CARD_FILE ")\n"
-    "  card install [slot]     install it, whatever its version (golden: card install g force)\n"
+    "  card                    the images on the SD card\n"
+    "  card install [file] [slot]    install one (" SLY_CARD_FILE "), whatever its version (golden: ... g force)\n"
 #endif
 #if CONFIG_OS_HOOKS
     "  last                    how the previous run ended (what the OS said, or the reset cause)\n"
@@ -907,11 +907,16 @@ static bool shell(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, sl
         } else if (!strcmp(cmd, "cfg")) cmd_cfg(p, cfg, argc, argv);
 #if CONFIG_CARD_UPDATE
         else if (!strcmp(cmd, "card")) {
-            int to = argc > 2 ? sly_slot_parse(p, argv[2]) : -1;
-            if (argc < 2) sly_card_update(p, log, -1, SLY_CARD_LOOK);
-            else if (strcmp(argv[1], "install") || (argc > 2 && !sly_slot_is_app(p, to))) put(p, "card | card install [slot]\n");
-            else if (sly_slot_role(p, to) == SLY_ROLE_GOLDEN && (argc < 4 || strcmp(argv[3], "force"))) put(p, "golden is the recovery image: 'card install g force' (and it must be a newer version)\n");
-            else sly_card_update(p, log, to, SLY_CARD_FORCE);
+            // card install [file] [slot] [force]
+            int a = 2;
+            const char* file = argc > a && sly_slot_parse(p, argv[a]) < 0 ? argv[a++] : NULL;
+            bool named = argc > a;
+            int to = named ? sly_slot_parse(p, argv[a++]) : -1;
+            bool force = argc > a && !strcmp(argv[a], "force");
+            if (argc < 2) { sly_card_update(p, log, NULL, -1, SLY_CARD_LIST); sly_card_update(p, log, NULL, -1, SLY_CARD_LOOK); }
+            else if (strcmp(argv[1], "install") || (named && !sly_slot_is_app(p, to))) put(p, "card | card install [file] [slot]\n");
+            else if (sly_slot_role(p, to) == SLY_ROLE_GOLDEN && !force) put(p, "golden is the recovery image: 'card install g force' (and it must be a newer version)\n");
+            else sly_card_update(p, log, file, to, SLY_CARD_FORCE);
         }
 #endif
 #if CONFIG_OS_HOOKS
@@ -1022,7 +1027,7 @@ void sly_console(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, sly
             case MENU_CARD:
 #if CONFIG_CARD_UPDATE
                 if (console_locked()) { put(p, "locked: installing needs 'unlock' in the command line\n"); getc_wait(p, 3000); break; }
-                if (sly_card_update(p, log, -1, SLY_CARD_FORCE) == SLY_OK) return;       // a fresh decision: it boots
+                if (sly_card_update(p, log, NULL, -1, SLY_CARD_FORCE) == SLY_OK) return;       // a fresh decision: it boots
                 put(p, "(press a key)\n");
                 getc_wait(p, 60000);
 #endif

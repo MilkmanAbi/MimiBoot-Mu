@@ -120,33 +120,42 @@ int sly_fat_read(sly_fat_t* fs, sly_fat_file_t* f, uint32_t off, void* buf, size
 }
 
 /* ---- names ----------------------------------------------------------------------- */
-static uint32_t lower(uint32_t c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
+static uint8_t lower(uint8_t c) { return c >= 'A' && c <= 'Z' ? (uint8_t)(c + 32) : c; }
 
-typedef struct { bool ok; uint8_t left, sum; } lfn_t;          /* a long name being matched, last piece first */
+static bool same_name(const char* a, const char* b) {
+    while (*a && lower((uint8_t)*a) == lower((uint8_t)*b)) a++, b++;
+    return !*a && !*b;
+}
 
-// one directory entry of a long name: 13 characters of it
-static void long_piece(lfn_t* l, const uint8_t* e, const char* name, size_t len) {
+// One directory entry of a long name, 13 characters of it (they come last piece first). A name that doesn't
+// fit, or has characters that aren't ASCII, is dropped: its short name is still there.
+static void long_piece(sly_fat_dir_t* d, const uint8_t* e) {
     static const uint8_t pos[13] = { 1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30 };
     uint8_t seq = e[0] & 0x3F;
-    if (e[0] & 0x40) { l->ok = seq == (len + 12) / 13; l->left = seq; l->sum = e[13]; }
-    if (!l->ok || !seq || seq != l->left || e[13] != l->sum) { l->ok = false; return; }
-    l->left--;
+    if (e[0] & 0x40) {
+        d->left = seq;
+        d->sum = e[13];
+        memset(d->name, 0, sizeof(d->name));
+        d->long_ok = true;
+    }
+    if (!d->long_ok || !seq || seq != d->left || e[13] != d->sum) { d->long_ok = false; return; }
+    d->left--;
     size_t at = (size_t)(seq - 1) * 13;
     for (int i = 0; i < 13; i++, at++) {
         uint32_t c = le16(e + pos[i]);
-        if (at < len ? lower(c) != lower((uint8_t)name[at]) : at == len && c != 0) l->ok = false;
+        if (!c) break;                                          // the end (0xFFFF fills up after it)
+        if (at >= sizeof(d->name) - 1 || c < 0x20 || c > 0x7E) { d->long_ok = false; return; }
+        d->name[at] = (char)c;
     }
 }
 
-static bool short_name(const uint8_t* e, const char* name) {
-    char s[13];
+static void short_name(const uint8_t* e, char out[13]) {
     int n = 0;
-    for (int i = 0; i < 8 && e[i] != ' '; i++) s[n++] = (char)e[i];
-    if (e[8] != ' ') s[n++] = '.';
-    for (int i = 8; i < 11 && e[i] != ' '; i++) s[n++] = (char)e[i];
-    for (int i = 0; i < n; i++)
-        if (!s[i] || lower((uint8_t)s[i]) != lower((uint8_t)name[i])) return false;     // (never past name's end)
-    return name[n] == 0;
+    for (int i = 0; i < 11; i++) {
+        if (i == 8 && e[8] != ' ') out[n++] = '.';
+        if (e[i] > ' ' && e[i] <= '~') out[n++] = (char)e[i];
+    }
+    out[n] = 0;
 }
 
 static uint8_t short_sum(const uint8_t* e) {
@@ -155,27 +164,40 @@ static uint8_t short_sum(const uint8_t* e) {
     return s;
 }
 
-int sly_fat_open(sly_fat_t* fs, const char* name, sly_fat_file_t* f) {
-    size_t len = strlen(name);
-    lfn_t l = { false, 0, 0 };
-    sly_fat_file_t dir = { fs->root_cluster, DIR_MAX_SECTORS * SLY_BLOCK_SIZE, 0, 0 };
-    uint32_t sectors = fs->fat32 ? DIR_MAX_SECTORS : fs->root_sectors;
-    for (uint32_t s = 0; s < sectors; s++) {
-        int rc = fs->fat32 ? seek(fs, &dir, s * SLY_BLOCK_SIZE) : sector(fs->dev, fs->root + s);
+void sly_fat_dir(const sly_fat_t* fs, sly_fat_dir_t* d) {
+    memset(d, 0, sizeof(*d));
+    d->chain.first = fs->root_cluster;
+}
+
+int sly_fat_next(sly_fat_t* fs, sly_fat_dir_t* d, sly_fat_file_t* f) {
+    uint32_t end = (fs->fat32 ? DIR_MAX_SECTORS : fs->root_sectors) * (SLY_BLOCK_SIZE / 32);
+    d->long_ok = false;
+    while (d->at < end) {
+        uint32_t s = d->at / (SLY_BLOCK_SIZE / 32);
+        int rc = fs->fat32 ? seek(fs, &d->chain, s * SLY_BLOCK_SIZE) : sector(fs->dev, fs->root + s);
         if (rc != SLY_OK) return rc == SLY_E_CORRUPT ? SLY_E_BADARG : rc;       // (a FAT32 directory just ends)
-        for (uint32_t i = 0; i < SLY_BLOCK_SIZE; i += 32) {
-            const uint8_t* e = sec + i;
-            if (e[0] == 0) return SLY_E_BADARG;                 // nothing after this one
-            if (e[0] == 0xE5) { l.ok = false; continue; }       // deleted
-            if ((e[11] & 0x3F) == 0x0F) { long_piece(&l, e, name, len); continue; }
-            bool hit = (l.ok && !l.left && l.sum == short_sum(e)) || short_name(e, name);
-            l.ok = false;
-            if (!hit || (e[11] & 0x18)) continue;               // a directory, or the volume's label
-            f->first = (fs->fat32 ? (uint32_t)le16(e + 20) << 16 : 0) | le16(e + 26);
-            f->size = le32(e + 28);
-            f->at = f->index = 0;
-            return SLY_OK;
-        }
+        const uint8_t* e = sec + d->at++ % (SLY_BLOCK_SIZE / 32) * 32;
+        if (e[0] == 0) return SLY_E_BADARG;                     // nothing after this one
+        if (e[0] == 0xE5) { d->long_ok = false; continue; }     // deleted
+        if ((e[11] & 0x3F) == 0x0F) { long_piece(d, e); continue; }
+        bool named = d->long_ok && !d->left && d->sum == short_sum(e) && d->name[0];
+        d->long_ok = false;
+        if (e[11] & 0x18) continue;                             // a directory, or the volume's label
+        short_name(e, d->short_name);
+        if (!named) memcpy(d->name, d->short_name, sizeof(d->short_name));
+        f->first = (fs->fat32 ? (uint32_t)le16(e + 20) << 16 : 0) | le16(e + 26);
+        f->size = le32(e + 28);
+        f->at = f->index = 0;
+        return SLY_OK;
     }
     return SLY_E_BADARG;
+}
+
+int sly_fat_open(sly_fat_t* fs, const char* name, sly_fat_file_t* f) {
+    sly_fat_dir_t d;
+    int rc;
+    sly_fat_dir(fs, &d);
+    while ((rc = sly_fat_next(fs, &d, f)) == SLY_OK)
+        if (same_name(d.name, name) || same_name(d.short_name, name)) return SLY_OK;
+    return rc;
 }
