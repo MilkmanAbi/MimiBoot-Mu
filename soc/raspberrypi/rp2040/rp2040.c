@@ -246,8 +246,29 @@ static uint32_t cause(void) {
 }
 static const char *reason(void) { return "RP2040"; }
 static int fd_read(const sly_flash_t *f, uint32_t off, void *buf, size_t n) { (void)f; return rd(off, buf, n); }
-static int fd_erase(const sly_flash_t *f, uint32_t off, size_t n) { (void)f; return er(off, n); }
-static int fd_program(const sly_flash_t *f, uint32_t off, const void *b, size_t n) { (void)f; return pg(off, b, n); }
+/* The ROM routines report nothing: look at what is there now, as the other flash drivers do */
+static int fd_erase(const sly_flash_t *f, uint32_t off, size_t n) {
+    (void)f;
+    int rc = er(off, n);
+    for (uint32_t i = 0; rc == SLY_OK && i < n; i += 4) {
+        uint32_t w;
+        rc = rd(off + i, &w, 4);
+        if (rc == SLY_OK && w != 0xFFFFFFFFu)
+            rc = SLY_E_IO;
+    }
+    return rc;
+}
+static int fd_program(const sly_flash_t *f, uint32_t off, const void *b, size_t n) {
+    (void)f;
+    int rc = pg(off, b, n);
+    for (size_t i = 0; rc == SLY_OK && i < n; i++) {
+        uint8_t got;
+        rc = rd(off + (uint32_t)i, &got, 1);
+        if (rc == SLY_OK && (got & ~((const uint8_t *)b)[i])) // (a bit that was 0 before stays 0: NOR flash)
+            rc = SLY_E_IO;
+    }
+    return rc;
+}
 static const sly_flash_t qspi_flash = {.name = "qspi", .read = fd_read, .erase = fd_erase, .program = fd_program,
                                        .xip_base = XIP_BASE};
 static const sly_trust_t trust = {.keys = KEYRING, .lms_keys = LMS_RING, .require_signature = CONFIG_REQUIRE_SIGNATURE};

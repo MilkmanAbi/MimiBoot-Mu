@@ -537,7 +537,7 @@ def build_all():
     for name in db.boards:
         cfg = Config(db, name)
         if cfg.t.build == "pico":
-            continue        # Pico SDK builds take minutes each: tests/build_pico.py
+            continue        # Pico SDK builds take minutes each: tests/test_pico.py
         try:
             info = mubuild.build(cfg, out / name, log=lambda *a: None)
             print(f"  {name:20} {info['flash_used']:6} / {info['flash_region']} bytes"

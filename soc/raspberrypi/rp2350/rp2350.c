@@ -271,8 +271,29 @@ static int f_hash_mem(const void *p, uint32_t len, uint8_t out[32]) { return sha
 
 // the QSPI flash as a device (with the SHA-256 engine), and the build's keys
 static int fd_read(const sly_flash_t *f, uint32_t off, void *buf, size_t n) { (void)f; return f_read(off, buf, n); }
-static int fd_erase(const sly_flash_t *f, uint32_t off, size_t n) { (void)f; return f_erase(off, n); }
-static int fd_program(const sly_flash_t *f, uint32_t off, const void *b, size_t n) { (void)f; return f_program(off, b, n); }
+/* The ROM routines report nothing: look at what is there now, as the other flash drivers do */
+static int fd_erase(const sly_flash_t *f, uint32_t off, size_t n) {
+    (void)f;
+    int rc = f_erase(off, n);
+    for (uint32_t i = 0; rc == SLY_OK && i < n; i += 4) {
+        uint32_t w;
+        rc = f_read(off + i, &w, 4);
+        if (rc == SLY_OK && w != 0xFFFFFFFFu)
+            rc = SLY_E_IO;
+    }
+    return rc;
+}
+static int fd_program(const sly_flash_t *f, uint32_t off, const void *b, size_t n) {
+    (void)f;
+    int rc = f_program(off, b, n);
+    for (size_t i = 0; rc == SLY_OK && i < n; i++) {
+        uint8_t got;
+        rc = f_read(off + (uint32_t)i, &got, 1);
+        if (rc == SLY_OK && (got & ~((const uint8_t *)b)[i])) // (a bit that was 0 before stays 0: NOR flash)
+            rc = SLY_E_IO;
+    }
+    return rc;
+}
 static int fd_hash(const sly_flash_t *f, uint32_t off, uint32_t len, uint8_t out[32]) { (void)f; return f_hash(off, len, out); }
 static const sly_flash_t qspi_flash = {.name = "qspi", .read = fd_read, .erase = fd_erase, .program = fd_program,
                                        .hash = fd_hash, .xip_base = XIP_BASE};
