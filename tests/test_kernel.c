@@ -3152,6 +3152,37 @@ static void test_flash_map(void) {
     CHECK(sly_flash_erase(&sim_port, 0x07F000, 0x2000) == SLY_E_BADARG && sly_flash_program(&sim_port, 0x07FF00, b, 512) == SLY_E_BADARG, "erase and program too");
 }
 
+static void test_golden_downgrade(void) {
+    printf("an older recovery image is refused before the one there is erased (BUGS.md 29)\n");
+    good_a();
+    install_raw(SLY_SLOT_GOLDEN, "rescue", SLY_VERSION(2, 0, 0), 1, 3, 9000);
+    boot();
+    sly_bcl_t b;                                // golden is accepted when it boots: as if it had
+    sly_bcl_load(&b, &sim_port);
+    sly_bcl_rec_t r = b.cur;
+    sly_slot_info_t in;
+    sly_image_read_header(&sim_port, SLY_SLOT_GOLDEN, &in);
+    r.golden_id = sly_image_id(&in.hdr);
+    r.golden_version = in.hdr.version;
+    sly_bcl_commit(&b, &r);
+    static const uint32_t ver[] = { SLY_VERSION(1, 0, 0), SLY_VERSION(2, 0, 0) };
+    for (int i = 0; i < 2; i++) {
+        uint32_t size = make_payload(50 + (uint32_t)i, 9000);
+        sly_image_hdr_t h = make_header("old", ver[i], 1, size, SLY_IMG_F_GOLDEN);
+        size_t n = (size_t)sprintf((char*)script, "crecv g force\r");
+        n = put_upload(script, n, &h, 1024, false);
+        uint32_t er = sim.erases;
+        console_run(n);
+        CHECK(sim.erases == er && slot_intact(SLY_SLOT_GOLDEN), "recv g force, %s: refused, the good one is still there", i ? "another build of the same version" : "an older one");
+    }
+    uint32_t size = make_payload(60, 9000);
+    sly_image_hdr_t h = make_header("new", SLY_VERSION(2, 1, 0), 1, size, SLY_IMG_F_GOLDEN);
+    size_t n = (size_t)sprintf((char*)script, "crecv g force\r");
+    n = put_upload(script, n, &h, 1024, false);
+    console_run(n);
+    CHECK(sly_image_read_header(&sim_port, SLY_SLOT_GOLDEN, &in) == SLY_OK && in.hdr.version == SLY_VERSION(2, 1, 0), "a newer one goes in");
+}
+
 static void test_run_slot_rules(void) {
     printf("run slot: nobody else's to write, boot or name\n");
     run_good_a();
@@ -3226,6 +3257,7 @@ int main(int argc, char** argv) {
     test_log_oddities();
     test_console_checks();
     test_builtin_entries();
+    test_golden_downgrade();
     test_flash_map();
     test_run_slot();
     test_run_slot_trouble();

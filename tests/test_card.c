@@ -50,8 +50,10 @@ static bool name_is(int slot, const char* name) {
 static void confirm_fn(void* x) { (void)x; sly_client_init(&sim_port); sly_client_confirm(); }
 static void confirm(void) { sim.self_slot = sim.booted_slot; sim_guard(confirm_fn, NULL); }
 
+static bool run;
+static const char* force_file;
 static int force_rc, force_slot;
-static void force_fn(void* x) { (void)x; sly_bcl_t b; sly_bcl_load(&b, &sim_port); force_rc = sly_card_update(&sim_port, &b, NULL, force_slot, SLY_CARD_FORCE); }
+static void force_fn(void* x) { (void)x; sly_bcl_t b; sly_bcl_load(&b, &sim_port); force_rc = sly_card_update(&sim_port, &b, force_file, force_slot, SLY_CARD_FORCE); }
 static int force(int slot) { force_slot = slot; force_rc = 99; sim_guard(force_fn, NULL); return force_rc; }
 
 static void board(void) { sim_reset(); sim_port.card = &card; }
@@ -62,6 +64,9 @@ int main(int argc, char** argv) {
     const char *what = argv[2], *other = argc > 3 ? argv[3] : NULL;
     insert(argv[1]);
     board();
+#if CONFIG_RUN_SLOT
+    if (!strncmp(what, "run-", 4)) { sim_run_slot_mode(true); what += 4; run = true; }  /* the slots on another chip */
+#endif
     if (!strcmp(what, "installs")) {            /* an empty board and a card: the image is installed and runs */
         CHECK(boot() == SLY_SLOT_A && name_is(SLY_SLOT_A, "card"), "installed and booted (%d)", sim.booted_slot);
         uint32_t er = sim.erases;
@@ -115,6 +120,7 @@ int main(int argc, char** argv) {
         for (int i = 1; i < CONFIG_TRIES; i++) boot();
         uint32_t er = sim.erases;
         CHECK(boot() == SLY_SLOT_A, "never confirmed: rolled back");
+        if (run) er = sim.erases;               /* (that copied it back into the run slot) */
         CHECK(boot() == SLY_SLOT_A && sim.erases == er, "and not installed again, though the card is still in");
         CHECK(strstr(sim.out, "it was bad"), "it says why");
         CHECK(force(-1) == SLY_OK && boot() == SLY_SLOT_B, "asked for by hand: another chance");
@@ -123,6 +129,19 @@ int main(int argc, char** argv) {
         er = sim.erases;
         CHECK(boot() == SLY_SLOT_B && sim.erases == er, "the older card: not a downgrade");
         CHECK(force(-1) == SLY_OK && boot() == SLY_SLOT_A, "unless asked for");
+    } else if (!strcmp(what, "golden")) {       /* the recovery image is only ever replaced by a newer one */
+        force_file = "golden1.mimg";
+        CHECK(force(SLY_SLOT_GOLDEN) == SLY_OK, "a first one is installed");
+        CHECK(boot() == SLY_SLOT_GOLDEN, "and boots, with nothing else there (%d)", sim.booted_slot);
+        static const char* const old[] = { "golden0.mimg", "golden1b.mimg" };
+        for (int i = 0; i < 2; i++) {
+            uint32_t er = sim.erases;
+            force_file = old[i];
+            CHECK(force(SLY_SLOT_GOLDEN) != SLY_OK && sim.erases == er, "%s: older, or another build of the same version: refused before the erase", old[i]);
+            CHECK(boot() == SLY_SLOT_GOLDEN && sim.booted_hdr.version == SLY_VERSION(1, 0, 0), "the good one still boots");
+        }
+        force_file = "golden2.mimg";
+        CHECK(force(SLY_SLOT_GOLDEN) == SLY_OK && boot() == SLY_SLOT_GOLDEN && sim.booted_hdr.version == SLY_VERSION(2, 0, 0), "a newer one replaces it");
     } else if (!strcmp(what, "console")) {      /* `other` runs; the menu's key, and the command */
         insert(other);
         boot();
@@ -167,7 +186,7 @@ int main(int argc, char** argv) {
                   "cut at write %u: installed at the next power-up (%d)", (unsigned)n, got);
             if (got != SLY_SLOT_B) break;
         }
-        CHECK(n > 20, "%u cuts", (unsigned)n - 1);
+        CHECK(n > 20 && !sim.ran_garbage, "%u cuts", (unsigned)n - 1);
         /* the same without the card the second time: the old image is untouched */
         for (uint32_t k = 1; k < n; k += 7) {
             memcpy(sim_flash, was, sizeof was);
@@ -178,8 +197,9 @@ int main(int argc, char** argv) {
             sim_power_on();
             sim.cut_at = 0;
             card_open_ok = false;
+            int want = name_is(SLY_SLOT_B, "card") ? SLY_SLOT_B : SLY_SLOT_A;      /* all of it was in, or not */
             int got = boot();
-            CHECK(got == SLY_SLOT_A || (k + 3 >= n && got == SLY_SLOT_B), "cut at write %u and the card pulled: the old one runs (%d)", (unsigned)k, got);
+            CHECK(got == want, "cut at write %u and the card pulled: boots %d, wants %d", (unsigned)k, got, want);
         }
     } else if (!strcmp(what, "reads")) {        /* one read of the card fails, at every place in turn */
         insert(other);

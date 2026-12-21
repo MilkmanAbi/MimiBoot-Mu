@@ -109,13 +109,13 @@ static void dev_byte(uint8_t b) {
 #define SIM_PORT(w) SLY_CARD_##w##_PORT
 #define SIM_PIN(w)  SLY_CARD_##w##_PIN
 #include "tests/sim_gpio.h"
-static uint32_t clocks_at_start(void) { return bus.clocks_high; }
+static uint32_t clocks_at_start(void) { return clocks_high; }
 
 static int checks, fails;
 #define CHECK(x, what) do { checks++; if (!(x)) { fails++; printf("  FAIL %s (line %d)\n", what, __LINE__); } } while (0)
 static const sly_block_t card = SLY_SD_CARD("sd", &sly_card_spi);
 
-static void insert(int kind) { memset(&c, 0, sizeof c); c.kind = kind; c.out_after = -1; c.latency = 3; c.busy = 5; bus.clocks_high = 0; blocks = 0; }
+static void insert(int kind) { memset(&c, 0, sizeof c); c.kind = kind; c.out_after = -1; c.latency = 3; c.busy = 5; clocks_high = 0; blocks = 0; }
 static bool reads(uint32_t lba) {
     uint8_t b[512];
     memset(b, 0, sizeof b);

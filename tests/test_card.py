@@ -114,7 +114,8 @@ def main() -> int:
         with ThreadPoolExecutor(4) as pool:
             exes = {n: pool.submit(build, n, *d) for n, d in (
                 ("test", ["-DCONFIG_ENCRYPTED_IMAGES=1"]), ("short", ['-DSLY_CARD_FILE="FIRMWARE.BIN"']),
-                ("mcuboot", ["-DCONFIG_IMG_MCUBOOT=1", "-DCONFIG_IMG_RAW=1"]))}
+                ("mcuboot", ["-DCONFIG_IMG_MCUBOOT=1", "-DCONFIG_IMG_RAW=1"]),
+                ("run", ["-DCONFIG_RUN_SLOT=1", "drivers/flash/flash-map.c"]))}
             mk = {
                 # --- file systems
                 "fat16": lambda p: card(p, 16, 20, {U: v1}),
@@ -130,6 +131,8 @@ def main() -> int:
                 # --- nothing there
                 "many images": lambda p: card(p, 32, 40, {U: v2, "notes.txt": b"hello", "another.mimg": image("0.9.0", seed=7),
                                                          "other board\u00e9.mimg": image("3.0.0", target="other")}, per=1, dirs=["old"]),
+                "recovery images": lambda p: card(p, 16, 20, {f"golden{n}.mimg": image(v, seed=s, golden=True) for n, v, s in (
+                    ("0", "0.9.0", 1), ("1", "1.0.0", 2), ("1b", "1.0.0", 3), ("2", "2.0.0", 4))}),
                 "empty card": lambda p: card(p, 16, 20, {}),
                 "another name": lambda p: card(p, 16, 20, {"update.mimg.bak": v1, "my update.mimg": v1, "update.mim": v1}),
                 "a folder of that name": lambda p: card(p, 16, 20, {}, dirs=[U]),
@@ -163,7 +166,9 @@ def main() -> int:
                    [("test", n, "refused", None) for n in no] + \
                    [("test", "signed", "signed", None), ("test", "fat16", "unsigned", None), ("test", "signed by a stranger", "unsigned", None),
                     ("test", "encrypted", "encrypted", None), ("short", "short", "installs", None), ("mcuboot", "raw firmware", "refused", None),
-                    ("test", "fat32, partitioned", "updates", "fat16"), ("test", "many images", "console", "fat16"),
+                    ("test", "fat32, partitioned", "updates", "fat16"), ("test", "many images", "console", "fat16"), ("test", "recovery images", "golden", None),
+                    ("run", "fat32, partitioned", "run-installs", None), ("run", "fat32, partitioned", "run-updates", "fat16"),
+                    ("run", "fat32, partitioned", "run-cuts", "fat16"), ("run", "fat32, partitioned", "run-reads", "fat16"),
                     ("test", "fat32, partitioned", "cuts", "fat16"),
                     ("test", "fat32, partitioned", "reads", "fat16, partitioned")]
             if made["zephyr"].exists():

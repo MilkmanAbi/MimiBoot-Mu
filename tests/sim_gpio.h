@@ -6,6 +6,8 @@
  * and CS, and the device: dev_there(), dev_select() (chip select went low),
  * dev_byte(b) (a byte came in; dev_out is what goes out during the next one) and
  * dev_end(whole) (chip select went high; whole: not in the middle of a byte).
+ * For several devices on the same wires (tests/sim_shared.c) it defines SIM_DEVS, their
+ * chip selects SIM_CS_PORT(i) / SIM_CS_PIN(i), and the DEV_ macros below by number.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -15,34 +17,57 @@
 /* ---- the wires ----------------------------------------------------------------- */
 #define N 8
 static bool level[N][32], output[N][32], pullup[N][32];
-static struct { bool cs, sck; uint8_t in, out; int nbits; uint32_t clocks_high; } bus;    /* clocks_high: with chip select high */
+#ifndef SIM_DEVS
+#define SIM_DEVS 1
+#define SIM_CS_PORT(i)  SIM_PORT(CS)
+#define SIM_CS_PIN(i)   SIM_PIN(CS)
+#define DEV_THERE(i)    dev_there()
+#define DEV_SELECT(i)   dev_select()
+#define DEV_BYTE(i, b)  dev_byte(b)
+#define DEV_END(i, w)   dev_end(w)
+#define DEV_OUT(i)      dev_out
+#endif
+static struct { bool cs, sck; uint8_t in, out; int nbits; } bus[SIM_DEVS];
+static uint32_t clocks_high;                    /* with every chip select high */
+static int collisions;                          /* two devices on MISO at once */
 #define PIN(w) level[SIM_PORT(w)][SIM_PIN(w)]
 #define DRV(w) output[SIM_PORT(w)][SIM_PIN(w)]
 
 static bool miso(void) {
+    int drive = 0;
+    bool v = pullup[SIM_PORT(MISO)][SIM_PIN(MISO)];             /* when nobody drives it */
     if (DRV(MISO)) return PIN(MISO);
-    if (bus.cs && dev_there()) return (bus.out >> 7) & 1;
-    return pullup[SIM_PORT(MISO)][SIM_PIN(MISO)];               /* nobody drives it */
+    for (int i = 0; i < SIM_DEVS; i++)
+        if (bus[i].cs && DEV_THERE(i)) { v = (bus[i].out >> 7) & 1; drive++; }
+    if (drive > 1) collisions++;
+    return v;
 }
 
 static void wires(void) {                       /* something may have changed */
-    bool cs = DRV(CS) && !PIN(CS), sck = DRV(SCK) && PIN(SCK);
-    if (cs && !bus.cs) { bus.nbits = 0; bus.in = 0; bus.out = dev_out = 0xFF; bus.sck = sck; dev_select(); }
-    if (!cs && bus.cs) { bus.cs = false; bus.sck = sck; dev_end(!bus.nbits); return; }
-    bus.cs = cs;
-    if (sck == bus.sck) return;
-    bus.sck = sck;
-    if (!cs) { bus.clocks_high += sck; return; }
-    if (sck) {                                  /* rising: the device samples */
-        bus.in = (uint8_t)(bus.in << 1 | (DRV(MOSI) && PIN(MOSI)));
-        bus.nbits++;
-    } else if (bus.nbits == 8) {                /* falling: it puts the next bit out */
-        bus.nbits = 0;
-        dev_byte(bus.in);
-        bus.out = dev_out;
-    } else {
-        bus.out = (uint8_t)(bus.out << 1);
+    bool sck = DRV(SCK) && PIN(SCK), any = false, edge = false;
+    for (int i = 0; i < SIM_DEVS; i++) {
+        /* a chip select nobody drives floats: boards have a pull-up there */
+        bool cs = output[SIM_CS_PORT(i)][SIM_CS_PIN(i)] && !level[SIM_CS_PORT(i)][SIM_CS_PIN(i)];
+        any |= cs;
+        edge |= sck && !bus[i].sck;
+        if (cs && !bus[i].cs) { bus[i].nbits = 0; bus[i].in = 0; bus[i].out = DEV_OUT(i) = 0xFF; bus[i].sck = sck; DEV_SELECT(i); }
+        if (!cs && bus[i].cs) { bus[i].cs = false; bus[i].sck = sck; DEV_END(i, !bus[i].nbits); continue; }
+        bus[i].cs = cs;
+        if (sck == bus[i].sck) continue;
+        bus[i].sck = sck;
+        if (!cs) continue;
+        if (sck) {                              /* rising: the device samples */
+            bus[i].in = (uint8_t)(bus[i].in << 1 | (DRV(MOSI) && PIN(MOSI)));
+            bus[i].nbits++;
+        } else if (bus[i].nbits == 8) {         /* falling: it puts the next bit out */
+            bus[i].nbits = 0;
+            DEV_BYTE(i, bus[i].in);
+            bus[i].out = DEV_OUT(i);
+        } else {
+            bus[i].out = (uint8_t)(bus[i].out << 1);
+        }
     }
+    if (edge && !any) clocks_high++;
 }
 
 /* ---- the GPIO blocks ------------------------------------------------------------- */

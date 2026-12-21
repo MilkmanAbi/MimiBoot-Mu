@@ -33,12 +33,17 @@ The bootloader looks for a card. If there is one with the file on it:
    anything is erased. A damaged file costs you nothing.
 3. **Install and try it.** It goes to the slot that isn't in use, is checked again there,
    and boots like any other update, with trial boots and rollback if `AB_TRIAL` is on.
+   **Turn that on**: it is off by default on these boards, and without it an image that
+   starts but doesn't work stays.
 
 A power cut in between leaves the old image as it was, and the next power-up starts
 over. So does pulling out the card.
 
-Without a card this costs some 10 ms per boot, with one a few hundred. `CARD_AUTO=n` turns it off;
-then it is only done when asked.
+What it costs per boot (counted and from the card specification, not measured): some
+10 ms without a card. With one, the card's own start-up, usually a few hundred ms and
+up to a second, and finding the file. The top folder is read until the file turns up,
+so an app that logs thousands of files there makes every boot seconds longer: log in a
+folder. `CARD_AUTO=n` turns the check at power-up off; then it is only done when asked.
 
 ## By hand
 
@@ -88,5 +93,6 @@ The install logic and the FAT reader: on the simulated board, with cards made by
 the power cut at every write and the card failing at every read
 (`tests/test_card.py`), and fuzzed with random cards. The card driver: against a
 model of SD cards, down to the pins of each vendor's GPIO block
-(`tests/sim_sdcard.c`). It builds for every chip family. **It has not run on a
+(`tests/sim_sdcard.c`), also with an SPI flash on the same wires
+(`tests/sim_shared.c`), and installing with the slots on a second chip. It builds for every chip family. **It has not run on a
 real board with a real card yet.**

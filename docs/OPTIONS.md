@@ -438,7 +438,7 @@ C macro: `CONFIG_CARD_UPDATE`
 
 default **on**; needs `CARD_UPDATE`. (full core)
 
-At every reset, look for a card, and install the image on it if its version is higher than what is installed (or nothing is). One that was tried and rolled back isn't tried again. Without a card this takes some 10 ms, with one a few hundred.
+At every reset, look for a card, and install the image on it if its version is higher than what is installed (or nothing is). One that was tried and rolled back isn't tried again. Without a card this takes some 10 ms, with one a few hundred or more (docs/SD-CARD.md).
 
 Off: only when asked, with "install from card" in the menu or the console's 'card install'.
 

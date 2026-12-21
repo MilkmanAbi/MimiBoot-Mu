@@ -104,6 +104,17 @@ int sly_slot_reinstalled(sly_bcl_t* b, int slot, bool only_damage) {
     return sly_bcl_commit(b, &r);
 }
 
+// A golden image that is older than one already accepted must not take over.
+// The log remembers which image set its golden_version (the same image may
+// come back after a log wipe); the protected copy only knows the version, so
+// it refuses anything strictly older.
+bool sly_golden_too_old(const sly_platform_t* p, const sly_bcl_rec_t* r, uint64_t id, uint32_t version) {
+    uint32_t floor[SLY_FLOOR_COUNT];
+    if (r->golden_id && id != r->golden_id && version <= r->golden_version) return true;
+    sly_floor_get(p, floor);
+    return version < floor[SLY_FLOOR_GOLDEN];
+}
+
 // The A/B slot an update goes to: the one that isn't active
 int sly_update_slot(const sly_platform_t* p, const sly_bcl_t* log) {
     int ab[2] = { -1, -1 }, n = 0;

@@ -162,6 +162,11 @@ int sly_sink_slot_check(void* ctx, const sly_image_hdr_t* hdr) {
     int rc = sly_stage1_accepts(s->p, s->slot, hdr);
     if (rc != SLY_OK) return rc;
     if (s->p->boot->stage1_slot && s->p->boot->stage1_slot() == s->slot) return SLY_E_REFUSED;
+    if (sly_slot_role(s->p, s->slot) == SLY_ROLE_GOLDEN) {      // only for a newer one, and before the erase
+        sly_bcl_t log;
+        if (sly_bcl_load(&log, s->p) != SLY_OK) return SLY_E_IO;
+        if (sly_golden_too_old(s->p, &log.cur, sly_image_id(hdr), hdr->version)) return SLY_E_REFUSED;
+    }
     // refuse early what could never boot: unsigned / badly signed when required
     sly_slot_info_t tmp;
     memset(&tmp, 0, sizeof(tmp));

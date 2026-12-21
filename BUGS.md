@@ -176,6 +176,13 @@ them ran on a board yet.
     Found by `test_one_failure()`, which fails every single flash read, erase and
     program of a boot in turn; `test_one_failure_app()` does it to the client.
 
+29. **FIXED: An older recovery image, though refused, cost the board the one it had** (high)
+    `recv g force` promises that golden is only replaced by a newer version. That
+    was checked at the next boot, after the good image had been erased and the
+    older one written: refused then, and no recovery image left. It is refused
+    before the erase now, there and for updates from a card, which had it too
+    for a few hours (`test_golden_downgrade()`, `tests/test_card.py`).
+
 ## Documentation (all fixed)
 
 - docs/ZEPHYR-FREERTOS.md and the IMG_MCUBOOT help said SMP uploads aren't

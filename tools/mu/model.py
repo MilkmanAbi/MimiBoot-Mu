@@ -755,6 +755,10 @@ class Config:
                 name = str(e("CARD_FILE") or "")
                 if not 0 < len(name) <= 60 or any(c in '/\\:*?"<>|' or not " " <= c <= "~" for c in name):
                     out.append(("error", f"CARD_FILE: a plain file name (letters, digits, no folders), not {name!r}"))
+                if e("CARD_AUTO") and not e("AB_TRIAL"):
+                    out.append(("warn", "a bad update from a card is kept, there is no rollback: "
+                                        + ("a single slot has nothing to go back to" if e("LAYOUT") == "single" else
+                                           "turn on AB_TRIAL (the app then confirms itself with sly_client_confirm())")))
                 if not e("REQUIRE_SIGNATURE"):
                     out.append(("warn", "anyone with a card can install any image: 'Refuse unsigned images' "
                                         "(REQUIRE_SIGNATURE) keeps it to yours"))

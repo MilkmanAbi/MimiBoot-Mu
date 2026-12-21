@@ -85,6 +85,7 @@ static const char* refuse(const sly_platform_t* p, const sly_bcl_t* log, const s
         (in->fmt == SLY_FMT_NATIVE && sly_image_check_header(p, h, p->layout->slot[slot].size) != SLY_OK)) return "too big for the slot";
     if (CONFIG_ANTI_ROLLBACK && sly_slot_role(p, slot) == SLY_ROLE_AB &&
         (h->security_version < log->cur.min_security || h->security_version < floor[SLY_FLOOR_SECURITY])) return "older than the rollback floor allows";
+    if (golden && sly_golden_too_old(p, &log->cur, sly_image_id(h), h->version)) return "not newer than the recovery image here";
     if (how != SLY_CARD_NEWER) return NULL;
     static sly_slot_info_t here;
     for (int i = 0; i < p->layout->n_slots; i++) {

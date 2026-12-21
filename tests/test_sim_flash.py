@@ -46,6 +46,15 @@ def sd(vendor, *more):
             "-DCONFIG_CARD_UPDATE=1", "-DSLY_CLOCK_HZ=8000000u"]
 
 
+def shared(vendor, *more):
+    """an SPI flash and an SD card on the same wires: chip selects 0.15 and 0.9"""
+    pins = {"SCK": (1, 3), "MOSI": (1, 5), "MISO": (0, 4)}
+    return ["tests/sim_shared.c", "drivers/flash/spi-nor.c", "drivers/block/sd-spi.c", "drivers/spi/gpio-spi.c", f"-DSLY_VENDOR_{vendor}=1", *more,
+            *[f"-DSLY_{d}_{n}_{k}={v[i]}" for d, cs in (("EXT", (0, 15)), ("CARD", (0, 9))) for n, v in {**pins, "CS": cs}.items()
+              for i, k in enumerate(("PORT", "PIN"))],
+            "-DCONFIG_CARD_UPDATE=1", "-DCONFIG_EXT_FLASH=1", "-DCONFIG_RUN_SLOT=1", "-DSLY_CLOCK_HZ=8000000u", "-DSLY_SPI_NOR_POLLS=2000u"]
+
+
 def stm32_gpio(kind, base, stride, rcc_off, bit0):
     return [f"-DSLY_GPIO_KIND={kind}", f"-DSLY_GPIO_BASE={base}u", f"-DSLY_GPIO_STRIDE={stride}u", "-DSLY_RCC_BASE=0x40021000u",
             f"-DSLY_GPIO_RCC_OFF={rcc_off}", f"-DSLY_GPIO_RCC_BIT0={bit0}"]
@@ -77,6 +86,10 @@ CASES = {
     "sd-card-samd51": sd("SAMD", "-DSLY_SAMD_SERIES=51"),
     "sd-card-stm32f1": sd("STM32", *stm32_gpio(0, "0x40010800", "0x400", "0x18", 2)),
     "sd-card-stm32f4": sd("STM32", *stm32_gpio(1, "0x40020000", "0x400", "0x30", 0)),
+    "shared-nrf": shared("NRF"),
+    "shared-samd21": shared("SAMD", "-DSLY_SAMD_SERIES=21"),
+    "shared-stm32f1": shared("STM32", *stm32_gpio(0, "0x40010800", "0x400", "0x18", 2)),
+    "shared-stm32f4": shared("STM32", *stm32_gpio(1, "0x40020000", "0x400", "0x30", 0)),
     "stm32g0b1": stm32("L4G0G4", L4, 512, [(256, 2)], *bank(128, 13, 256, "0x3FF"), acr="0x200"),
 }
 

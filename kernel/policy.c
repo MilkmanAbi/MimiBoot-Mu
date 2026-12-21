@@ -48,16 +48,6 @@ static uint32_t security_floor(const sly_bcl_rec_t *r) {
     return r->min_security > hw_floor[SLY_FLOOR_SECURITY] ? r->min_security : hw_floor[SLY_FLOOR_SECURITY];
 }
 
-// A golden image that is older than one already accepted must not take over.
-// The log remembers which image set its golden_version (the same image may
-// come back after a log wipe); the protected copy only knows the version, so
-// it refuses anything strictly older.
-static bool golden_too_old(const sly_bcl_rec_t *r, uint64_t id, uint32_t version) {
-    if (r->golden_id && id != r->golden_id && version <= r->golden_version)
-        return true;
-    return version < hw_floor[SLY_FLOOR_GOLDEN];
-}
-
 #if CONFIG_RUN_SLOT
 // The run slot's header is this image's, byte for byte (it is written last: what it says is all there)
 static bool run_holds(const sly_slot_info_t info[SLY_MAX_SLOTS], int run, int slot) {
@@ -135,7 +125,7 @@ static void reconcile(const sly_platform_t *p, sly_bcl_rec_t *r, sly_slot_info_t
             mark_bad(r, i, SLY_BAD_TARGET);
             continue;
         }
-        if (sly_slot_role(p, i) == SLY_ROLE_GOLDEN && golden_too_old(r, id, info[i].hdr.version)) {
+        if (sly_slot_role(p, i) == SLY_ROLE_GOLDEN && sly_golden_too_old(p, r, id, info[i].hdr.version)) {
             mark_bad(r, i, SLY_BAD_GOLDEN_OLD); // monotonic golden: only a strictly newer one may replace it
             continue;
         }
@@ -604,7 +594,7 @@ int sly_plan_slot(const sly_platform_t *p, const sly_bcl_t *log, sly_slot_info_t
             return SLY_E_REFUSED; // not even forced: stage 1 is started by stage 0 only
         if (CONFIG_ANTI_ROLLBACK && sly_slot_role(p, slot) == SLY_ROLE_AB && fh->security_version < security_floor(&log->cur))
             return SLY_E_REFUSED;
-        if (sly_slot_role(p, slot) == SLY_ROLE_GOLDEN && golden_too_old(&log->cur, sly_image_id(fh), fh->version))
+        if (sly_slot_role(p, slot) == SLY_ROLE_GOLDEN && sly_golden_too_old(p, &log->cur, sly_image_id(fh), fh->version))
             return SLY_E_REFUSED;
         if (sly_image_check_sig(p, &info[slot]) != SLY_OK || check_payload(p, info, slot) != SLY_OK)
             return SLY_E_REFUSED;

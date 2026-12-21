@@ -354,6 +354,9 @@ typedef struct {
 
 int sly_recv(const sly_recv_t* r, sly_image_hdr_t* hdr_out);
 
+/* may this image not go in (or boot from) the golden slot? Asked before the slot is erased, too: a refused
+ * one must not cost the board the recovery image it has */
+bool sly_golden_too_old(const sly_platform_t* p, const sly_bcl_rec_t* r, uint64_t id, uint32_t version);
 /* the A/B slot an update goes to: the one that isn't active, never over the only good image */
 int  sly_update_slot(const sly_platform_t* p, const sly_bcl_t* log);
 
