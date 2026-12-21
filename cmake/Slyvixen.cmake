@@ -1,4 +1,4 @@
-# Slyvixen from CMake: the bootloader as a target of your build, and apps linked
+# MimiBoot-Mu from CMake: the bootloader as a target of your build, and apps linked
 # for its slots and packed as images, so one `cmake --build` makes both.
 #
 #   include(<slyvixen>/cmake/Slyvixen.cmake)
@@ -40,7 +40,7 @@
 cmake_minimum_required(VERSION 3.20)
 include_guard(GLOBAL)
 
-set(SLYVIXEN_DIR "${CMAKE_CURRENT_LIST_DIR}/.." CACHE PATH "the Slyvixen tree")
+set(SLYVIXEN_DIR "${CMAKE_CURRENT_LIST_DIR}/.." CACHE PATH "the MimiBoot-Mu tree")
 get_filename_component(SLYVIXEN_DIR "${SLYVIXEN_DIR}" ABSOLUTE)
 find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
 set(SLYVIXEN_MU "${Python3_EXECUTABLE}" "${SLYVIXEN_DIR}/mu")
@@ -52,10 +52,10 @@ function(_slyvixen_mu out_var)
                   OUTPUT_STRIP_TRAILING_WHITESPACE)
   if(NOT rc EQUAL 0)
     string(REPLACE ";" " " shown "${ARGN}")
-    message(FATAL_ERROR "Slyvixen: mu ${shown} failed:\n${so}\n${se}")
+    message(FATAL_ERROR "MimiBoot-Mu: mu ${shown} failed:\n${so}\n${se}")
   endif()
   if(se)
-    message(STATUS "Slyvixen: ${se}")
+    message(STATUS "MimiBoot-Mu: ${se}")
   endif()
   set(${out_var} "${so}" PARENT_SCOPE)
 endfunction()
@@ -117,9 +117,9 @@ function(slyvixen_bootloader name)
     list(APPEND byproducts "${out}/app-slot-${s}.ld")
   endforeach()
   if(build_kind STREQUAL "avr")
-    list(APPEND byproducts "${out}/slyvixen-micro.hex" "${out}/slyvixen-micro.elf")
+    list(APPEND byproducts "${out}/mimiboot-micro.hex" "${out}/mimiboot-micro.elf")
   elseif(build_kind STREQUAL "mcu")
-    list(APPEND byproducts "${out}/slyvixen.bin" "${out}/slyvixen.hex")
+    list(APPEND byproducts "${out}/mimiboot.bin" "${out}/mimiboot.hex")
   endif()
   add_custom_command(
     OUTPUT "${out}/build-info.json"
@@ -128,7 +128,7 @@ function(slyvixen_bootloader name)
     DEPENDS "${cfg}"
     DEPFILE "${out}/build.d"
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
-    COMMENT "Slyvixen bootloader ${name} for ${board}"
+    COMMENT "MimiBoot-Mu bootloader ${name} for ${board}"
     VERBATIM)
   add_custom_target(${name} ALL DEPENDS "${out}/build-info.json")
   set_target_properties(${name} PROPERTIES SLYVIXEN_OUTPUT_DIR "${out}" SLYVIXEN_CONFIG "${cfg}"

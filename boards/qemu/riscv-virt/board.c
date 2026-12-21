@@ -1,5 +1,5 @@
 /*
- * Slyvixen board: QEMU riscv32 virt - the platform, wired from drivers
+ * MimiBoot-Mu board: QEMU riscv32 virt - the platform, wired from drivers
  *
  *   flash     drivers/flash/cfi-intel.c    bank 1 (bank 0 holds the bootloader)
  *   console   drivers/serial/ns16550.c

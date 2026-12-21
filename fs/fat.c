@@ -1,5 +1,5 @@
 /*
- * Slyvixen - FAT16 and FAT32, read-only, files in the root directory
+ * MimiBoot-Mu - FAT16 and FAT32, read-only, files in the root directory
  *
  * A card is something anyone can plug in, so nothing on it is believed: every
  * sector number is made from a cluster number that was checked against the size

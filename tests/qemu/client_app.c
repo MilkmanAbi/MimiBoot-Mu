@@ -1,5 +1,5 @@
 /*
- * Emulator test payload using the Slyvixen client library (the app side):
+ * Emulator test payload using the MimiBoot-Mu client library (the app side):
  * which slot am I in, did I get a valid handoff, what are my args.
  */
 #include <stdint.h>

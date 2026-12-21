@@ -1,5 +1,5 @@
 /*
- * Slyvixen - image headers, verification, writing slots
+ * MimiBoot-Mu - image headers, verification, writing slots
  */
 #include "sly/kernel.h"
 #include <string.h>

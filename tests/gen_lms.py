@@ -4,7 +4,7 @@ LMS test vectors for tests/test_crypto.c and tests/test_tools.py, from published
 sources (nothing typed in by hand):
 
   RFC 8554 Appendix F, test cases 1 and 2 (two-level HSS; each level's LMS
-      signature is checked on its own, since Slyvixen verifies single LMS)
+      signature is checked on its own, since MimiBoot-Mu verifies single LMS)
   NIST ACVP-Server LMS sigVer / sigGen / keyGen (gen-val/json-files, the
       internalProjection.json of each), SHA-256 parameter sets only: positive
       and negative (testPassed = false) signature checks, and seed -> public key

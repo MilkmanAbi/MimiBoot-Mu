@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-mbtool - host side of Slyvixen: images, keys and the console upload protocol
+mbtool - host side of MimiBoot-Mu: images, keys and the console upload protocol
 
 Images
   pack    app.elf -o app.mimg --name NAME --version 1.2.3 [--secver N] [--key K] [--golden]
-          wrap a pico-sdk build in a Slyvixen image (one 4 KB header sector,
+          wrap a pico-sdk build in a MimiBoot image (one 4 KB header sector,
           then the payload byte for byte). From an .elf it takes the load
           address (flash = run in place, SRAM = RAM image), the architecture
           (Arm / RISC-V) and the `sly_handoff` buffer address, and checks them
           against the payload's own IMAGE_DEF. A .bin is taken as a flash
           image; its arch comes from the IMAGE_DEF.
-  info    app.mimg [--pub keys/slyvixen.pub]      show and check an image
-  sign    app.mimg --key keys/slyvixen.key        (re)sign an image in place
-  keygen  [--out keys/slyvixen] [--type ...]      new key: .key (secret, keep it out of git),
+  info    app.mimg [--pub keys/mimiboot.pub]      show and check an image
+  sign    app.mimg --key keys/mimiboot.key        (re)sign an image in place
+  keygen  [--out keys/mimiboot] [--type ...]      new key: .key (secret, keep it out of git),
                                                   .pub, and _keys.h for the build. Ed25519 by default;
                                                   p256, lms (post-quantum, stateful), x25519 (decryption)
   uf2     app.mimg --slot a -o app_a.uf2          a UF2 that lands the image in a slot
@@ -30,8 +30,8 @@ Talking to a running OS (OTA)
   ota app.mimg [--slot b]         the OS's `boot recv` command (sly_client_recv): installs into the other slot
 
 One step, no buttons
-  deploy app.mimg [--slot b]      an OS running? ask it for Slyvixen's flash mode
-                                  (`boot flash`), wait for Slyvixen, install into the
+  deploy app.mimg [--slot b]      an OS running? ask it for MimiBoot-Mu's flash mode
+                                  (`boot flash`), wait for MimiBoot-Mu, install into the
                                   slot it isn't running from, boot it as a trial
 
   layout                          the default flash map
@@ -224,7 +224,7 @@ def read_input(path, load_addr=None, target=TARGET):
     data = open(path, "rb").read()
     low = path.lower()
     if data[:4] == struct.pack("<I", MAGIC):
-        die("%s is already a Slyvixen image" % path)
+        die("%s is already a MimiBoot image" % path)
     syms = {}
     if data[:4] == b"\x7fELF":
         payload, base, arch, syms = read_elf(data)
@@ -245,7 +245,7 @@ def read_input(path, load_addr=None, target=TARGET):
         arch = ARCH_ARM
     global RECORD_ADDR, HANDOFF_SIZE
     RECORD_ADDR = syms.get("sly_boot_record", 0)            # a SLY_BOOT_RECORD_BUFFER, if the image has one
-    # how big its handoff buffer is: Slyvixen writes no more than that (an older image: 160)
+    # how big its handoff buffer is: MimiBoot-Mu writes no more than that (an older image: 160)
     HANDOFF_SIZE = SYM_SIZES.get("sly_handoff", 0) if "sly_handoff" in syms else 0
     if HANDOFF_SIZE and HANDOFF_SIZE < 160:
         die("sly_handoff is %d bytes: a handoff buffer holds at least 160 (SLY_HANDOFF_BUFFER)" % HANDOFF_SIZE)
@@ -291,7 +291,7 @@ def resign(hdr, secret):
 
 def parse_header(img):
     if len(img) < PAYLOAD_OFF:
-        die("too short for a Slyvixen image")
+        die("too short for a MimiBoot image")
     h = dict(zip(HDR_FIELDS, struct.unpack(HDR_FMT, img[:HDR_SIZE - 4])))
     h["name"] = h["name"].split(b"\0")[0].decode(errors="replace")
     h["target"] = h["target"].split(b"\0")[0].decode(errors="replace")
@@ -376,7 +376,7 @@ def lms_sig_of(img):
 def not_encrypted(h, what):
     if h["flags"] & F_ENCRYPTED:
         die("%s writes the file into flash as it is, and an encrypted image has to be decrypted on the way: "
-            "use `mbtool install` (Slyvixen's console) or SMP" % what)
+            "use `mbtool install` (MimiBoot-Mu's console) or SMP" % what)
 
 
 class Secret:
@@ -590,7 +590,7 @@ def cmd_info(a):
         print("handoff   @0x%08x, %s" % (h["handoff_addr"], "%d bytes (v2: OS hooks, mailbox)" % h["handoff_size"]
                                           if h["handoff_size"] >= 320 else "v1 (160 bytes: no mailbox)"))
     if h["record_addr"]:
-        print("record    @0x%08x (boot record: what Slyvixen checked and measured)" % h["record_addr"])
+        print("record    @0x%08x (boot record: what MimiBoot-Mu checked and measured)" % h["record_addr"])
     print("built     %s" % time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(h["build_time"])))
     if h["flags"] & F_SIGNED:
         line = "signed    key %08x" % h["key_id"]
@@ -667,7 +667,7 @@ def cmd_keygen(a):
         pub = k.public
         open(base + ".pub", "w").write(pub.hex() + "\n")
         with open(base + "_keys.h", "w") as f:
-            f.write("/* Slyvixen trusted keys: generated by mbtool keygen. Build with -DSLY_KEYS_HEADER=... */\n")
+            f.write("/* MimiBoot-Mu trusted keys: generated by mbtool keygen. Build with -DSLY_KEYS_HEADER=... */\n")
             f.write("#define SLY_TRUSTED_LMS_KEY_COUNT 1\n#define SLY_TRUSTED_LMS_KEYS { { %s } }\n"
                     % ", ".join("0x%02x" % b for b in pub))
         gi = os.path.join(os.path.dirname(base) or ".", ".gitignore")
@@ -702,7 +702,7 @@ def cmd_keygen(a):
         open(base + ".key", "w").write(secret.hex() + "\n")
     open(base + ".pub", "w").write(pub.hex() + "\n")
     with open(base + "_keys.h", "w") as f:
-        f.write("/* Slyvixen trusted keys: generated by mbtool keygen. Build with -DSLY_KEYS_HEADER=... */\n")
+        f.write("/* MimiBoot-Mu trusted keys: generated by mbtool keygen. Build with -DSLY_KEYS_HEADER=... */\n")
         tag = "P256_" if a.type == "p256" else ""
         f.write("#define SLY_TRUSTED_%sKEY_COUNT 1\n#define SLY_TRUSTED_%sKEYS { { %s } }\n"
                 % (tag, tag, ", ".join("0x%02x" % b for b in pub)))
@@ -767,7 +767,7 @@ def cmd_flash(a):
 # ---------------------------------------------------------------------------
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
-# (a board may still run MimiBoot-Mu, whose prompt and banner had its own name)
+# (development builds from December 2026 called themselves slyvixen)
 PROMPT = r"(?:slyvixen|mimiboot)(?:\x1b\[0m)?> $"
 
 
@@ -778,7 +778,7 @@ def open_serial(port):
         cands = [p for p in list_ports.comports() if p.vid == 0x2E8A]
         cands.sort(key=lambda p: (p.location or "")[-1:] != "0")       # interface 0 first
         if not cands:
-            die("no RP2040/RP2350 serial port found (Slyvixen console: press BOOT while the backlight is lit after power-up)")
+            die("no RP2040/RP2350 serial port found (MimiBoot-Mu console: press BOOT while the backlight is lit after power-up)")
         if len(cands) > 1:
             die("multiple RP boards found; specify --port: " + ", ".join(p.device for p in cands))
         port = cands[0].device
@@ -857,7 +857,7 @@ def to_shell(s):
         s.write(b"\r")
         out, m = read_until(s, PROMPT, 3)
     if not m:
-        die("no Slyvixen prompt; output was:\n" + out[-500:])
+        die("no MimiBoot-Mu prompt; output was:\n" + out[-500:])
     if UNLOCK_KEY:
         unlock(s, UNLOCK_KEY)
 
@@ -1009,7 +1009,7 @@ def cmd_ota(a):
     read_until(s, r"\$ $", 3)
     s.write(("boot recv%s\r" % (" " + a.slot if a.slot else "")).encode())
     send_image(s, img, payload, ready_timeout=15)
-    print("installed; `boot` shows it, reboot to try it (Slyvixen boots it as a trial)")
+    print("installed; `boot` shows it, reboot to try it (MimiBoot-Mu boots it as a trial)")
 
 
 def rp_ports():
@@ -1062,12 +1062,12 @@ def cmd_deploy(a):
         s.write(b"boot flash\r")
         read_until(s, r"rebooting", 3)
         s.close()
-        print("OS -> Slyvixen flash mode...")
+        print("OS -> MimiBoot-Mu flash mode...")
         wait_reconnect(before)
         s = open_serial(a.port)
         out, m = read_until(s, r"MB FLASH READY", 10)
         if not m:
-            die("Slyvixen didn't enter flash mode; it said:\n" + ANSI.sub("", out)[-300:])
+            die("MimiBoot-Mu didn't enter flash mode; it said:\n" + ANSI.sub("", out)[-300:])
         to_shell(s)
     else:
         to_shell(s)
@@ -1075,8 +1075,8 @@ def cmd_deploy(a):
     print("installing %s into slot %s" % (h["name"], slot))
     s.write(("recv %s%s\r" % (slot, " force" if slot.lower().startswith("g") else "")).encode())
     send_image(s, img, payload)
-    s.write(b"exit\r")                                          # leave flash mode: Slyvixen boots normally
-    print("installed; Slyvixen boots it (a new A/B image as a trial: the OS must confirm it)")
+    s.write(b"exit\r")                                          # leave flash mode: MimiBoot-Mu boots normally
+    print("installed; MimiBoot-Mu boots it (a new A/B image as a trial: the OS must confirm it)")
 
 
 def cmd_cfg(a):
@@ -1142,7 +1142,7 @@ def cmd_provision(a):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Slyvixen host tool", formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
+    ap = argparse.ArgumentParser(description="MimiBoot-Mu host tool", formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     ap.add_argument("--layout", default="4m", choices=LAYOUTS)
     ap.add_argument("--unlock-key", help="secret key that answers the console's unlock challenge "
                                          "(CONSOLE_AUTH builds; or set SLY_UNLOCK_KEY)")
@@ -1164,7 +1164,7 @@ def main():
     p.set_defaults(fn=cmd_info)
     p = sub.add_parser("sign"); p.add_argument("image"); p.add_argument("--key", required=True); p.add_argument("-o", "--output")
     p.set_defaults(fn=cmd_sign)
-    p = sub.add_parser("keygen"); p.add_argument("--out", default="keys/slyvixen"); p.add_argument("--force", action="store_true")
+    p = sub.add_parser("keygen"); p.add_argument("--out", default="keys/mimiboot"); p.add_argument("--force", action="store_true")
     p.add_argument("--type", choices=["ed25519", "p256", "lms", "x25519"], default="ed25519",
                    help="ed25519 (default), p256 (ECDSA P-256: boards built with ECDSA) or lms (hash-based, "
                         "post-quantum; boards built with LMS) signing keys; "

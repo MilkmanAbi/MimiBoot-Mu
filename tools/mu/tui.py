@@ -1,4 +1,4 @@
-"""menuconfig for Slyvixen.
+"""menuconfig for MimiBoot-Mu.
 
 TuiState is the whole UI as plain data (testable without a terminal); run()
 draws it with curses.
@@ -55,7 +55,7 @@ class View:
 # A few words for what an option does, for the home screen's summaries (the title otherwise)
 SHORT = {
     "AB_TRIAL": "trial boots", "TRIAL_WATCHDOG": "trial watchdog", "CRASH_GUARD": "crash guard",
-    "ANTI_ROLLBACK": "anti-rollback", "IMG_NATIVE": "Slyvixen", "IMG_MCUBOOT": "Zephyr/MCUboot", "IMG_RAW": "raw",
+    "ANTI_ROLLBACK": "anti-rollback", "IMG_NATIVE": "MimiBoot-Mu", "IMG_MCUBOOT": "Zephyr/MCUboot", "IMG_RAW": "raw",
     "RAM_IMAGES": "RAM images", "SIGNATURES": "Ed25519", "ECDSA": "P-256", "LMS": "LMS",
     "REQUIRE_SIGNATURE": "signed only", "ENCRYPTED_IMAGES": "encrypted images", "BOOT_RECORD": "boot record",
     "CFG_SIGNED": "signed config", "FAULT_HARDENING": "glitch hardening", "CONSOLE_AUTH": "console lock",
@@ -446,11 +446,11 @@ class TuiState:
 
     def header(self) -> str:
         if not self.cfg:
-            return "Slyvixen  ·  pick a board" if UTF else "Slyvixen - pick a board"
+            return "MimiBoot-Mu  ·  pick a board" if UTF else "MimiBoot-Mu - pick a board"
         t = self.cfg.t
         cpu = t.get("cpu") or t.get("mcu") or t.get("platform") or ""
         flash = t.board.get("flash", t.get("flash"))
-        parts = ["Slyvixen", t.name, f"{t.chip_name}" + (f" ({cpu}, {flash} flash)" if cpu and flash else "")]
+        parts = ["MimiBoot-Mu", t.name, f"{t.chip_name}" + (f" ({cpu}, {flash} flash)" if cpu and flash else "")]
         return f"  {G['dot']}  ".join(parts)
 
     def file_label(self) -> str:

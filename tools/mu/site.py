@@ -381,7 +381,7 @@ def copied_page(src: Path, title: str, note: str) -> str:
 
 def boards_page(db: Db) -> str:
     out = ["---", "title: Boards", "---", "", "# Boards", "",
-           "Every board Slyvixen knows about, grouped the way the board picker groups them. \"Tested\" says how far "
+           "Every board MimiBoot-Mu knows about, grouped the way the board picker groups them. \"Tested\" says how far "
            "each one has actually been run; the [feature matrix](matrix.html) goes feature by feature, and "
            "[Test status](status.html) has the details.", "",
            "> **STM32: no flash write has ever run on a real chip.** Keep an ST-Link on SWD while you try one; see "
@@ -404,7 +404,7 @@ def options_page(db: Db) -> str:
     from . import docs
     body = docs.render(db).split("\n", 1)[1]
     body = body.replace("Generated from the Kconfig tree by `python muconfigurator.py docs`; don't edit by hand.",
-                        "Generated from the Slyvixen Kconfig tree (`python muconfigurator.py site`).")
+                        "Generated from the MimiBoot-Mu Kconfig tree (`python muconfigurator.py site`).")
     return "---\ntitle: Option reference\n---\n\n# Option reference\n" + body
 
 

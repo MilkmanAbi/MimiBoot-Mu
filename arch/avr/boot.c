@@ -1,5 +1,5 @@
 /*
- * Slyvixen - AVR: resets, and starting the app
+ * MimiBoot-Mu - AVR: resets, and starting the app
  */
 #include <avr/eeprom.h>
 #include <avr/io.h>

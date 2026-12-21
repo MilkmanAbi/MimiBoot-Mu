@@ -144,13 +144,13 @@ def build_mcu(cfg: Config, out: Path, log=print) -> dict:
     out.mkdir(parents=True, exist_ok=True)
 
     def one_pass(lay, loader_ram, tag, flash_len=None):
-        hdr = out / "slyvixen_config.h"
+        hdr = out / "mimiboot_config.h"
         hdr.write_text(gen.mcu_header(cfg, lay, loader_ram))
         ld = out / "link.ld"
         ld.write_text(gen.mcu_linker(cfg, flash_len or lay.boot.size, ram, loader_ram, 0 if tag == "measure" else stack))
-        elf = out / "slyvixen.elf"
+        elf = out / "mimiboot.elf"
         _run([gcc, *recipe["cflags"], f'-DSLY_CONFIG_HEADER="{hdr.as_posix()}"', "-I.", "-Iinclude", *recipe["sources"],
-              *recipe["ldflags"], f"-T{ld.as_posix()}", f"-Wl,-Map={(out / 'slyvixen.map').as_posix()}", "-o", elf])
+              *recipe["ldflags"], f"-T{ld.as_posix()}", f"-Wl,-Map={(out / 'mimiboot.map').as_posix()}", "-o", elf])
         return elf
 
     # what gets compiled, and how (the source export writes a Makefile from this)
@@ -165,7 +165,7 @@ def build_mcu(cfg: Config, out: Path, log=print) -> dict:
                   # flash at address 0 (nRF, SAMD): reading it is not a null dereference
                   + (["-fno-delete-null-pointer-checks"] if gen.flash_base(cfg) == 0 else []),
         "ldflags": ["-nostartfiles", "--specs=nano.specs", "--specs=nosys.specs", "-Wl,--gc-sections"],
-        "config": "slyvixen_config.h", "linker": "link.ld", "target": "slyvixen",
+        "config": "mimiboot_config.h", "linker": "link.ld", "target": "mimiboot",
     }
     if recipe["usb"]:                   # (its sources come from drivers/usb/Kbuild)
         recipe["cflags"] += gen.usb_includes(cfg)
@@ -215,13 +215,13 @@ def build_mcu(cfg: Config, out: Path, log=print) -> dict:
     elf = one_pass(lay, loader_ram, "final", flash_len=room)
     sz = _sizes(gcc, elf)
     objcopy = _tool(gcc, "objcopy")
-    _run([objcopy, "-O", "binary", elf, out / "slyvixen.bin"])
-    _run([objcopy, "-O", "ihex", elf, out / "slyvixen.hex"])
+    _run([objcopy, "-O", "binary", elf, out / "mimiboot.bin"])
+    _run([objcopy, "-O", "ihex", elf, out / "mimiboot.hex"])
     gen.mcu_outputs(cfg, lay, out, loader_ram)
     info = {"board": t.name, "core": "full", "build": "mcu", "vendor": t.get("vendor"), "flash_used": sz["flash"], "flash_region": room,
             "ram_used": sz["ram"], "ram_region": loader_ram, "stack": stack,
             "features": {o.id: cfg.effective(o.id) for o in cfg.options()},
-            "files": ["slyvixen.elf", "slyvixen.bin", "slyvixen.hex", "layout.txt", "layout.json",
+            "files": ["mimiboot.elf", "mimiboot.bin", "mimiboot.hex", "layout.txt", "layout.json",
                       "zephyr-partitions.overlay"] + [f"app-slot-{s.name}.ld" for s in lay.slots if s.name != "run"],
             "notes": lay.notes, "recipe": recipe}
     (out / "build-info.json").write_text(json.dumps(info, indent=2, default=str) + "\n")
@@ -230,7 +230,7 @@ def build_mcu(cfg: Config, out: Path, log=print) -> dict:
 
 def _build_two_stage(cfg: Config, out: Path, gcc: str, recipe: dict, ram: int, stack: int, flash: int) -> dict:
     """Stage 0 at the start of flash, stage 1 linked once per copy (s1a, s1b) and
-    packed as signed Slyvixen images, slyvixen.bin = what a new board gets."""
+    packed as signed MimiBoot images, mimiboot.bin = what a new board gets."""
     sys.path.insert(0, str(ROOT / "tools"))
     import mbtool  # noqa: E402  (the same header code `mbtool pack` uses)
     from .layout import ROLE_STAGE1
@@ -309,8 +309,8 @@ def _build_two_stage(cfg: Config, out: Path, gcc: str, recipe: dict, ram: int, s
     b0 = (out / "stage0.bin").read_bytes()
     factory[:len(b0)] = b0
     factory[a.offset:] = images[a.name]
-    (out / "slyvixen.bin").write_bytes(bytes(factory))
-    _run([objcopy, "-I", "binary", "-O", "ihex", f"--change-addresses=0x{fb:x}", out / "slyvixen.bin", out / "slyvixen.hex"])
+    (out / "mimiboot.bin").write_bytes(bytes(factory))
+    _run([objcopy, "-I", "binary", "-O", "ihex", f"--change-addresses=0x{fb:x}", out / "mimiboot.bin", out / "mimiboot.hex"])
     for n in ("stage1-measure", "stage0-measure"):
         for ext in (".elf", ".map", ".ld", "_config.h"):
             (out / (n + ext)).unlink(missing_ok=True)
@@ -320,7 +320,7 @@ def _build_two_stage(cfg: Config, out: Path, gcc: str, recipe: dict, ram: int, s
             "ram_used": max(sz0["ram"], sz1["ram"]), "ram_region": loader_ram, "stack": stack,
             "stage1_signed": bool(secret),
             "features": {o.id: cfg.effective(o.id) for o in cfg.options()},
-            "files": ["slyvixen.bin", "slyvixen.hex", "stage0.elf", "stage0.bin"] +
+            "files": ["mimiboot.bin", "mimiboot.hex", "stage0.elf", "stage0.bin"] +
                      [f"stage1-{s.name}{e}" for _, s in copies for e in (".elf", ".img")] +
                      ["layout.txt", "layout.json", "zephyr-partitions.overlay"] +
                      [f"app-slot-{s.name}.ld" for s in lay.slots if s.role != ROLE_STAGE1],
@@ -341,7 +341,7 @@ def build_pico(cfg: Config, out: Path, log=print) -> dict:
         raise BuildError("; ".join(problems))
     t = cfg.t
     out.mkdir(parents=True, exist_ok=True)
-    hdr = out / "slyvixen_config.h"
+    hdr = out / "mimiboot_config.h"
     hdr.write_text(gen.pico_header(cfg))
     platform = t.get("platform")
     plat_arg = "rp2040" if platform == "rp2040" else "rp2350-universal"
@@ -380,7 +380,7 @@ def build_pico(cfg: Config, out: Path, log=print) -> dict:
     info = {"board": t.name, "core": "full", "build": "pico", "platform": plat_arg, "files": files,
             "recipe": {"kind": "pico", "command": rel},
             "features": {o.id: cfg.effective(o.id) for o in cfg.options()}}
-    main_bin = next((out / f for f in files if f.endswith("slyvixen.bin") or f.endswith("universal.bin")), None)
+    main_bin = next((out / f for f in files if f.endswith("mimiboot.bin") or f.endswith("universal.bin")), None)
     if main_bin:
         info["flash_used"], info["flash_region"] = main_bin.stat().st_size, 245760
     (out / "build-info.json").write_text(json.dumps(info, indent=2, default=str) + "\n")
@@ -405,7 +405,7 @@ def build_generic(cfg: Config, out: Path, log=print) -> dict:
     if not cc:
         raise BuildError(f"{tc['cc']} not found: put it on PATH or set {env}")
     out.mkdir(parents=True, exist_ok=True)
-    hdr = out / "slyvixen_config.h"
+    hdr = out / "mimiboot_config.h"
     lines = ["/* generated by MuConfigurator - do not edit; edit .config and rebuild */",
              "#ifndef SLYVIXEN_CONFIG_H", "#define SLYVIXEN_CONFIG_H", "", "/* features */",
              *gen.feature_macros(cfg), *gen.key_macros(cfg), ""]
@@ -414,11 +414,11 @@ def build_generic(cfg: Config, out: Path, log=print) -> dict:
     hdr.write_text("\n".join(lines + ["#endif", ""]))
     srcs = kbuild.sources("boot", kbuild.symbols(cfg))
     cflags = list(tc.get("cflags", []))
-    elf = out / "slyvixen.elf"
+    elf = out / "mimiboot.elf"
     _run([cc, *cflags, f'-DSLY_CONFIG_HEADER="{hdr.as_posix()}"', "-I.", "-Iinclude", *srcs,
-          *tc.get("ldflags", []), "-T", (bdir / tc["link"]).as_posix(), f"-Wl,-Map={(out / 'slyvixen.map').as_posix()}",
+          *tc.get("ldflags", []), "-T", (bdir / tc["link"]).as_posix(), f"-Wl,-Map={(out / 'mimiboot.map').as_posix()}",
           "-o", elf])
-    _run([_tool(cc, "objcopy"), "-O", "binary", elf, out / "slyvixen.bin"])
+    _run([_tool(cc, "objcopy"), "-O", "binary", elf, out / "mimiboot.bin"])
     sz = _sizes(cc, elf)
     flash = sz["sections"].get(".text", 0) + sz["sections"].get(".rodata", 0) + sz["sections"].get(".srodata", 0) \
         + sz["sections"].get(".data", 0) + sz["sections"].get(".sdata", 0)
@@ -426,11 +426,11 @@ def build_generic(cfg: Config, out: Path, log=print) -> dict:
     if region and flash > region:
         raise BuildError(f"the bootloader is {flash} bytes, its region ({t.dir}/{tc['link']}) has {region}")
     recipe = {"cc": tc["cc"], "cc_path": cc, "sources": srcs, "cflags": cflags, "ldflags": tc.get("ldflags", []),
-              "config": "slyvixen_config.h", "linker": (bdir / tc["link"]).as_posix(), "target": "slyvixen"}
+              "config": "mimiboot_config.h", "linker": (bdir / tc["link"]).as_posix(), "target": "mimiboot"}
     info = {"board": t.name, "core": t.core, "build": "generic", "flash_used": flash, "flash_region": region,
             "flash_base": tc.get("flash_base", 0),
             "features": {o.id: cfg.effective(o.id) for o in cfg.options()},
-            "files": ["slyvixen.elf", "slyvixen.bin"], "notes": [], "recipe": recipe}
+            "files": ["mimiboot.elf", "mimiboot.bin"], "notes": [], "recipe": recipe}
     (out / "build-info.json").write_text(json.dumps(info, indent=2, default=str) + "\n")
     return info
 

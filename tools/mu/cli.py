@@ -1,4 +1,4 @@
-"""mu: MuConfigurator, Slyvixen's configuration and build tool.
+"""mu: MuConfigurator, MimiBoot-Mu's configuration and build tool.
 
 Configure (a .config in the current folder, or -c FILE / $SLY_CONFIG)
   mu boards [--json] [--vendor V] [--arch A] [--status S]   the boards
@@ -11,7 +11,7 @@ Configure (a .config in the current folder, or -c FILE / $SLY_CONFIG)
   mu show [--changed] [--json]              every option, by menu, and the problems
   mu preset [NAME]                          start over from a preset (configs/NAME.config)
   mu merge FRAGMENT ...                     apply Kconfig fragments to .config
-  mu olddefconfig                           rewrite .config for this tree (reads MimiBoot-Mu files too)
+  mu olddefconfig                           rewrite .config for this tree (reads 3.x files too)
   mu savedefconfig [-o FILE]                only what differs from the board's defaults
   mu diff [A [B]] [--json]                  two configs (one: A vs .config; none: defaults vs .config)
   mu explain ID                             one option: value, where it comes from, what it needs and feeds
@@ -699,7 +699,7 @@ def cmd_export(a, db: Db):
     elif a.format == "env":
         text = outputs.env(cfg, out)
     else:
-        text = "\n".join([f"/* Slyvixen configuration for {cfg.board} (mu export header) */",
+        text = "\n".join([f"/* MimiBoot-Mu configuration for {cfg.board} (mu export header) */",
                           *[f"#define CONFIG_{s} 1" for s in outputs.platform(cfg)], *gen.feature_macros(cfg)]) + "\n"
     if a.output and a.output != "-":
         Path(a.output).write_text(text, encoding="utf-8", newline="\n")

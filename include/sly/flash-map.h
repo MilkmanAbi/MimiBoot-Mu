@@ -1,5 +1,5 @@
 /*
- * Slyvixen - several flash chips as one (drivers/flash/flash-map.c)
+ * MimiBoot-Mu - several flash chips as one (drivers/flash/flash-map.c)
  *
  * The layout's offsets are in one address space. A map gives each chip a piece
  * of it, as Linux's mtdconcat does, so nothing in the kernel needs to know which

@@ -1,1 +1,1 @@
-"""Slyvixen configurator / builder (python muconfigurator.py)."""
+"""MimiBoot-Mu configurator / builder (python muconfigurator.py)."""

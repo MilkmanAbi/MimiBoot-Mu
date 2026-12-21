@@ -1,9 +1,9 @@
-# Slyvixen options
+# MimiBoot-Mu options
 
 Generated from the Kconfig tree by `python muconfigurator.py docs`; don't edit by hand.
 Set options in the TUI (`python muconfigurator.py`) or with `python muconfigurator.py set ID=value`.
 
-**Cost** is the flash a feature adds when it is on, measured by building a reference board with its defaults and again with that one option flipped: nucleo-f411re (mcu, default build 35.9 KB), uno (avr, default build 1.6 KB). Other chips differ a little (Cortex-M0 code is larger).
+**Cost** is the flash a feature adds when it is on, measured by building a reference board with its defaults and again with that one option flipped: nucleo-f411re (mcu, default build 36.1 KB), uno (avr, default build 1.6 KB). Other chips differ a little (Cortex-M0 code is larger).
 
 ## Presets
 
@@ -40,7 +40,7 @@ Normally an image runs from the slot it is in, so it has to be linked for that s
 
 It costs one more slot's worth of flash, and a copy whenever another image boots (not on every boot). A power cut while copying is harmless: the slot still has the image, and the next boot copies it again.
 
-Slyvixen images only (not Zephyr / MCUboot or raw ones).
+MimiBoot images only (not Zephyr / MCUboot or raw ones).
 
 C macro: `CONFIG_RUN_SLOT`
 
@@ -84,7 +84,7 @@ default **on**; off on STM32/nRF/SAMD; needs `LAYOUT!=single`; cost ~32 B on nuc
 
 A new A/B image gets a few boots to call sly_client_confirm(); if it doesn't, the bootloader goes back to the previous good image.
 
-Off: new images are trusted once their checks pass (right for stock Zephyr, FreeRTOS, Arduino firmware that knows nothing about Slyvixen).
+Off: new images are trusted once their checks pass (right for stock Zephyr, FreeRTOS, Arduino firmware that knows nothing about MimiBoot-Mu).
 
 Off by default on bare-metal MCUs. The console's 'confirm' command confirms by hand.
 
@@ -118,7 +118,7 @@ C macro: `CONFIG_TRIAL_MS`
 
 ### `CRASH_GUARD`: Crash-loop guard
 
-default **on**; needs `LAYOUT!=single`; cost ~128 B on nucleo-f411re. (full core)
+default **on**; needs `LAYOUT!=single`; cost ~144 B on nucleo-f411re. (full core)
 
 After several watchdog resets in a row of a confirmed image, boot the other good image (or golden) instead. Needs somewhere to fall back to, so not with a single slot.
 
@@ -126,7 +126,7 @@ C macro: `CONFIG_CRASH_GUARD`
 
 ### `ANTI_ROLLBACK`: Anti-rollback (security version floor)
 
-default **on**; cost ~148 B on nucleo-f411re. (full core)
+default **on**; cost ~144 B on nucleo-f411re. (full core)
 
 Once an image with security version N is confirmed, A/B images below N are refused, so nobody can reinstall an old vulnerable build.
 
@@ -142,9 +142,9 @@ Zephyr apps get it as storage_partition in zephyr-partitions.overlay, the label 
 
 ## Image formats
 
-What a slot may contain: Slyvixen's own images, Zephyr / MCUboot images, plain firmware binaries, images that run from RAM.
+What a slot may contain: MimiBoot's own images, Zephyr / MCUboot images, plain firmware binaries, images that run from RAM.
 
-### `IMG_NATIVE`: Slyvixen images (mbtool pack)
+### `IMG_NATIVE`: MimiBoot images (mbtool pack)
 
 default **on**. (full core)
 
@@ -162,7 +162,7 @@ The SHA-256 TLV is checked like any image hash; an ED25519 TLV is checked agains
 
 MuConfigurator writes a devicetree overlay (zephyr-partitions.overlay) so the Zephyr app links at the right slot.
 
-A Zephyr app confirms itself MCUboot's way (boot_write_img_confirmed(), the image_ok flag in the slot's trailer): Slyvixen honours that. mcumgr uploads work with SMP (Console menu). Not supported: images stored encrypted in their slot (ENCRYPTED_IMAGES decrypts on the way in instead), 'pure' signatures, MCUboot swap modes.
+A Zephyr app confirms itself MCUboot's way (boot_write_img_confirmed(), the image_ok flag in the slot's trailer): MimiBoot-Mu honours that. mcumgr uploads work with SMP (Console menu). Not supported: images stored encrypted in their slot (ENCRYPTED_IMAGES decrypts on the way in instead), 'pure' signatures, MCUboot swap modes.
 
 C macro: `CONFIG_IMG_MCUBOOT`
 
@@ -192,13 +192,13 @@ What the bootloader checks before it starts an image: the payload hash (every bo
 
 ### `BOOT_VERIFY`: Check the image hash: every boot / once / never
 
-default **every-boot**; one of `every-boot`, `once`, `never`; `never` -40 B on nucleo-f411re. (full core)
+default **every-boot**; one of `every-boot`, `once`, `never`; `never` -52 B on nucleo-f411re. (full core)
 
 every-boot: SHA-256 of the whole payload before every start (catches flash corruption; roughly 10-100 ms per 100 KB at reset clocks).
 
 once: the first boot of a new image hashes it and records that in the boot log; later boots only check the header. Faster boots; corruption that happens later goes unnoticed.
 
-never: header checks only. Images uploaded through Slyvixen (mbtool, the client library) are still hashed before their header is written; images written with a debugger are never checked. Fastest; for when something else guarantees the flash.
+never: header checks only. Images uploaded through MimiBoot-Mu (mbtool, the client library) are still hashed before their header is written; images written with a debugger are never checked. Fastest; for when something else guarantees the flash.
 
 'Refuse unsigned images' needs every-boot.
 
@@ -216,7 +216,7 @@ C macro: `CONFIG_SIGNATURES`
 
 default **off**; needs `SIGNATURES`; cost ~3.6 KB on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
 
-Also accept images signed with ECDSA P-256: Slyvixen images signed with a P-256 key (mbtool keygen --type p256, then pack --key) and Zephyr/MCUboot images signed by imgtool with an ecdsa-p256 key (the ECDSA_SIG TLV). P-256 is on the EU's agreed-mechanisms list; Ed25519 isn't (it is recommended by ETSI TS 119 312).
+Also accept images signed with ECDSA P-256: MimiBoot images signed with a P-256 key (mbtool keygen --type p256, then pack --key) and Zephyr/MCUboot images signed by imgtool with an ecdsa-p256 key (the ECDSA_SIG TLV). P-256 is on the EU's agreed-mechanisms list; Ed25519 isn't (it is recommended by ETSI TS 119 312).
 
 Put the P-256 public keys (128 hex digits) in the KEYS file next to any Ed25519 ones. The arithmetic is micro-ecc v1.2 (BSD), about 5 KB; a check takes longer than Ed25519 on the small cores.
 
@@ -244,7 +244,7 @@ C macro: `CONFIG_REQUIRE_SIGNATURE`
 
 default ****; needs `SIGNATURES` or `LMS`. (full core)
 
-A text file with one public key per line: Ed25519 (64 hex digits, what mbtool keygen writes to keys/slyvixen.pub), P-256 (128, with ECDSA on) or LMS (112, with LMS on). Enter a path; quotes are fine.
+A text file with one public key per line: Ed25519 (64 hex digits, what mbtool keygen writes to keys/mimiboot.pub), P-256 (128, with ECDSA on) or LMS (112, with LMS on). Enter a path; quotes are fine.
 
 ### `REVOKE_KEYS`: Key revocation keys file (who may revoke a signing key)
 
@@ -256,7 +256,7 @@ Ed25519 public keys (one per line) whose statements make the board stop trusting
 
 default **off**; needs `RECV`. (full core; builds: STM32/nRF/SAMD)
 
-Images can travel encrypted: 'mbtool pack --encrypt <board.pub>' (or imgtool's ECIES-X25519 key envelope, the same format) encrypts the payload with a fresh AES key and wraps that key for the board. Slyvixen decrypts while the image comes in over the console or SMP, so slots hold plaintext, as MCUboot's primary slot does: this keeps update files and the link private, not the chip's flash. The hash and signature cover the plaintext. Apps can't install encrypted images through the client library (the key stays in the bootloader).
+Images can travel encrypted: 'mbtool pack --encrypt <board.pub>' (or imgtool's ECIES-X25519 key envelope, the same format) encrypts the payload with a fresh AES key and wraps that key for the board. MimiBoot-Mu decrypts while the image comes in over the console or SMP, so slots hold plaintext, as MCUboot's primary slot does: this keeps update files and the link private, not the chip's flash. The hash and signature cover the plaintext. Apps can't install encrypted images through the client library (the key stays in the bootloader).
 
 The decryption key is compiled in (ENC_KEY): every board built from the binary shares it, and it is only as safe as the bootloader's flash. Lock the debug port (DEBUG_LOCK on nRF, read protection from 'mbtool provision' elsewhere), and don't leave the 'md' memory dump open to anyone (SHELL_DIAG needs CONSOLE_AUTH here). On a Cortex-M3 (STM32F1/F2) the key check's timing depends on the key (its multiplies end early on small numbers), so there CONSOLE_AUTH is required. About 3.5 KB of code (AES, X25519, HMAC/HKDF), 0.5 KB of RAM.
 
@@ -266,7 +266,7 @@ C macro: `CONFIG_ENCRYPTED_IMAGES`
 
 default **off**; cost ~324 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
 
-Right before starting an image that asks for it (an SLY_BOOT_RECORD_BUFFER in its RAM, see slyvixen/record.h), Slyvixen writes what held on this boot: signature verified and with which key, payload hashed, trial or not, the rollback floor, the payload hash, the SHA-256 of the bootloader's own image and a measurement binding the two with the image header. A server that knows both builds can recompute the measurement. It is a report the image can pass on, not attestation: nothing in it is signed by the device. Costs about 0.4 KB, and hashing the bootloader takes a few milliseconds on each boot of an image that asks.
+Right before starting an image that asks for it (an SLY_BOOT_RECORD_BUFFER in its RAM, see slyvixen/record.h), MimiBoot-Mu writes what held on this boot: signature verified and with which key, payload hashed, trial or not, the rollback floor, the payload hash, the SHA-256 of the bootloader's own image and a measurement binding the two with the image header. A server that knows both builds can recompute the measurement. It is a report the image can pass on, not attestation: nothing in it is signed by the device. Costs about 0.4 KB, and hashing the bootloader takes a few milliseconds on each boot of an image that asks.
 
 C macro: `CONFIG_BOOT_RECORD`
 
@@ -328,7 +328,7 @@ C macro: `CONFIG_BOOT_LOCK`
 
 default **on**; needs `BOOT_LOCK`, `LAYOUT=ab+golden`. (full core; builds: STM32/nRF/SAMD)
 
-With the bootloader's flash lock on, also write-protect the golden slot until reset, so a compromised app can't erase or replace the image the board falls back to. A new golden image is still installed through Slyvixen itself (console 'recv g force', mbtool), which runs before the lock; the app library can no longer write it.
+With the bootloader's flash lock on, also write-protect the golden slot until reset, so a compromised app can't erase or replace the image the board falls back to. A new golden image is still installed through MimiBoot-Mu itself (console 'recv g force', mbtool), which runs before the lock; the app library can no longer write it.
 
 C macro: `CONFIG_LOCK_GOLDEN`
 
@@ -358,7 +358,7 @@ The text console on USB (RP) or a UART: boot menu, command line, diagnostic comm
 
 ### `CONSOLE`: Console with boot menu
 
-default **on**; cost ~21.5 KB on nucleo-f411re. (full core)
+default **on**; cost ~21.6 KB on nucleo-f411re. (full core)
 
 USB (RP) or UART (STM32, nRF, SAMD) text console with the boot menu. Without it, a board with nothing bootable falls back to the chip's ROM loader (RP, STM32; nRF and SAMD have none and wait for a debugger).
 
@@ -366,7 +366,7 @@ C macro: `CONFIG_CONSOLE`
 
 ### `SHELL`: Command line (ls, boot, confirm, recv, erase, cfg ...)
 
-default **on**; needs `CONSOLE`; cost ~18.9 KB on nucleo-f411re. (full core)
+default **on**; needs `CONSOLE`; cost ~19.0 KB on nucleo-f411re. (full core)
 
 The console's command line ('c' in the menu). Off: the menu alone (pick an entry, edit its args, reboot). Uploads need it.
 
@@ -398,7 +398,7 @@ C macro: `CONFIG_BREAK_IN_MS`
 
 ### `RECV`: Image upload over the console (mbtool install / ota / ramboot)
 
-default **on**; needs `SHELL`; cost ~2.8 KB on nucleo-f411re. (full core)
+default **on**; needs `SHELL`; cost ~2.9 KB on nucleo-f411re. (full core)
 
 Receive images in CRC-checked frames and write them to a slot.
 
@@ -408,7 +408,7 @@ C macro: `CONFIG_RECV`
 
 default **off**; needs `RECV`; cost ~5.7 KB on nucleo-f411re. (full core)
 
-Speak the Simple Management Protocol on the console's UART, the subset MCUboot's serial recovery offers: image list, upload, test/confirm, erase, reset, echo, MCUmgr parameters. mcumgr, smpmgr, AuTerm and smpclient can then update the board: Slyvixen images and imgtool-signed Zephyr images alike. Open the console first (button, a key right after reset, or the app's request); SMP lines and the menu share the UART.
+Speak the Simple Management Protocol on the console's UART, the subset MCUboot's serial recovery offers: image list, upload, test/confirm, erase, reset, echo, MCUmgr parameters. mcumgr, smpmgr, AuTerm and smpclient can then update the board: MimiBoot images and imgtool-signed Zephyr images alike. Open the console first (button, a key right after reset, or the app's request); SMP lines and the menu share the UART.
 
 "image" 0 means the A/B slot an update goes to, "image" N the Nth slot (as in MCUboot's direct upload). Golden is never written over SMP. With CONSOLE_AUTH, writes need the console unlocked. About 4 KB of code and SMP_BUF + 1.5 KB of RAM.
 
@@ -514,7 +514,7 @@ C macro: `CONFIG_HANDOFF`
 
 ### `CONTROL`: OS control service (reboot into menu / entry / slot / flash mode)
 
-default **on**; cost ~816 B on nucleo-f411re. (full core)
+default **on**; cost ~832 B on nucleo-f411re. (full core)
 
 Lets a running OS queue a versioned request (sly_client_request) that the bootloader consumes on the next boot.
 
@@ -526,9 +526,9 @@ default **on**; needs `HANDOFF`; cost ~1.2 KB on nucleo-f411re. (full core)
 
 The started image gets more in its handoff (v2): what this bootloader was built with, how the previous run ended (a reboot, an update, a power-off, a panic with its message and address, the watchdog), trial state, how long the boot took, and random bytes for its RNG where the chip has one.
 
-And before it resets, the running OS can leave a note in its handoff buffer: why it is resetting (a reboot, an update, a power-off, a panic with a message and an address) and what to boot next (the menu, an entry, a slot, flash mode). Slyvixen reads it first thing, uses it once, and hands "how the last run ended" to the next boot. Nothing is written to flash, so an OS can reboot into the menu as often as it likes. A panic noted here counts as a crash for the crash-loop guard.
+And before it resets, the running OS can leave a note in its handoff buffer: why it is resetting (a reboot, an update, a power-off, a panic with a message and an address) and what to boot next (the menu, an entry, a slot, flash mode). MimiBoot-Mu reads it first thing, uses it once, and hands "how the last run ended" to the next boot. Nothing is written to flash, so an OS can reboot into the menu as often as it likes. A panic noted here counts as a crash for the crash-loop guard.
 
-RAM survives a reset but not a power cut: a lost note means a normal boot, and requests that must survive power loss go to the boot log in flash (the client library picks). Needs the image's handoff buffer at its full size (images built with this Slyvixen's headers have it).
+RAM survives a reset but not a power cut: a lost note means a normal boot, and requests that must survive power loss go to the boot log in flash (the client library picks). Needs the image's handoff buffer at its full size (images built with this MimiBoot-Mu's headers have it).
 
 C macro: `CONFIG_OS_HOOKS`
 
@@ -588,9 +588,9 @@ With TWO_STAGE this is stage 0's region (stage 0 + the store); chip means auto t
 
 default **off**; cost ~940 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
 
-Split Slyvixen in two. Stage 0 is small and never changes: it checks the two stage-1 copies (s1a, s1b) and starts the best one. Stage 1 is the whole bootloader (console, uploads, A/B, everything), and is updated like an app: upload a new one into the copy that isn't running (mbtool loader), reboot. A new stage 1 is on trial until it gets as far as starting an image; after 3 boots that don't, stage 0 goes back to the old copy.
+Split MimiBoot-Mu in two. Stage 0 is small and never changes: it checks the two stage-1 copies (s1a, s1b) and starts the best one. Stage 1 is the whole bootloader (console, uploads, A/B, everything), and is updated like an app: upload a new one into the copy that isn't running (mbtool loader), reboot. A new stage 1 is on trial until it gets as far as starting an image; after 3 boots that don't, stage 0 goes back to the old copy.
 
-The build makes stage0.bin, stage1-s1a.img, stage1-s1b.img and slyvixen.bin (stage 0 + stage 1 in s1a: what goes on a new board). Stage-1 images are signed with STAGE1_SIGN_KEY and checked against S1_KEYS, separate from the app keys.
+The build makes stage0.bin, stage1-s1a.img, stage1-s1b.img and mimiboot.bin (stage 0 + stage 1 in s1a: what goes on a new board). Stage-1 images are signed with STAGE1_SIGN_KEY and checked against S1_KEYS, separate from the app keys.
 
 C macro: `CONFIG_TWO_STAGE`
 
@@ -694,7 +694,7 @@ C macro: `CONFIG_APP_REQUEST`
 
 default **on**. (AVR micro kernel)
 
-MCUSR in r2 (Optiboot convention) and Slyvixen flags in GPIOR0..2; read with sly_micro_handoff().
+MCUSR in r2 (Optiboot convention) and MimiBoot-Mu flags in GPIOR0..2; read with sly_micro_handoff().
 
 C macro: `CONFIG_LITE_HANDOFF`
 
@@ -748,9 +748,9 @@ Where `Build` puts the results, and whether to also export a self-contained sour
 
 ### `OUTPUT_DIR`: Output folder (each board gets a subfolder)
 
-default **~/Slyvixen**.
+default **~/MimiBoot**.
 
-Where builds go: <folder>/<board>/. The default is Slyvixen in your home folder.
+Where builds go: <folder>/<board>/. The default is MimiBoot-Mu in your home folder.
 
 Type any path, with or without quotes ("D:/firmware/boot" or ~/projects/boot). `muconfigurator.py build -o DIR` overrides it for one build.
 

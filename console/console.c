@@ -1,5 +1,5 @@
 /*
- * Slyvixen - console: boot menu and command line
+ * MimiBoot-Mu - console: boot menu and command line
  *
  * Reached when the port's boot key fires (RP2350: BOOT pressed in the window
  * just after power-up), when an app asks for it (SLY_REQ_MENU), or when
@@ -565,7 +565,7 @@ static void security_line(const sly_platform_t* p) {
 }
 
 static void draw_menu(const sly_platform_t* p, const sly_bcl_t* log, const sly_config_t* cfg, sly_slot_info_t* info, int sel, int dflt, int secs) {
-    sly_printf(p, "\033[H\033[2J\033[1;38;5;208m  Slyvixen %s\033[0m   %s, %s\n", SLYVIXEN_VERSION,
+    sly_printf(p, "\033[H\033[2J\033[1;38;5;208m  MimiBoot-Mu %s\033[0m   %s, %s\n", MIMIBOOT_VERSION,
               p->name, p->sys->reset_reason ? p->sys->reset_reason() : "");
     security_line(p);
     put(p, "\n");
@@ -798,11 +798,11 @@ static void cmd_revoke(const sly_platform_t* p, const char* arg) {
 
 // returns true for "exit" (boot normally), false for "menu"
 static bool shell(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slot_info_t* info) {
-    put(p, "\nSlyvixen command line. 'help' for commands.\n");
+    put(p, "\nMimiBoot-Mu command line. 'help' for commands.\n");
     char line[LINE_MAX], copy[LINE_MAX];
     char* argv[8];
     for (;;) {
-        put(p, "\033[38;5;208mslyvixen\033[0m> ");
+        put(p, "\033[38;5;208mmimiboot\033[0m> ");
         int got = read_line(p, line, sizeof(line), NULL);
         if (got == -2) { put(p, "\nidle: leaving flash mode, booting normally\n"); return true; }
         if (got < 0) continue;
@@ -950,7 +950,7 @@ static bool shell(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, sl
         else if (!strcmp(cmd, "revoke")) cmd_revoke(p, argc > 1 ? argv[1] : NULL);
 #endif
         else if (!strcmp(cmd, "version")) {
-            sly_printf(p, "Slyvixen %s on %s (%s)\n", SLYVIXEN_VERSION, p->name, arch_name(p->arch));
+            sly_printf(p, "MimiBoot-Mu %s on %s (%s)\n", MIMIBOOT_VERSION, p->name, arch_name(p->arch));
             security_line(p);
         }
         else sly_printf(p, "unknown command '%s' (help)\n", cmd);
@@ -975,14 +975,14 @@ void sly_console(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, sly
 #if CONFIG_SHELL                                   /* without a command line both fall back to the menu */
     if (plan->choice.config_mode) {
         if(plan->choice.control_error)sly_printf(p,"control request refused (%d)\n",plan->choice.control_error);
-        put(p,"Slyvixen configuration mode (no countdown)\n");
+        put(p,"MimiBoot-Mu configuration mode (no countdown)\n");
         if(shell(p,log,cfg,info))return;
     }
     if (plan->choice.flash_mode) {
         // Asked for by the running OS: straight to the command line, no
         // countdown; mbtool takes it from here. Idle for 5 min: boot normally.
-        sly_printf(p, "\nMB FLASH READY %s %s\n", SLYVIXEN_VERSION, p->name);
-        put(p, "Slyvixen flash mode: waiting for mbtool (install / ramboot / cfg push), 'exit' boots normally\n");
+        sly_printf(p, "\nMB FLASH READY %s %s\n", MIMIBOOT_VERSION, p->name);
+        put(p, "MimiBoot-Mu flash mode: waiting for mbtool (install / ramboot / cfg push), 'exit' boots normally\n");
         idle_limit_ms = SLY_FLASH_IDLE_MS;
         bool leave = shell(p, log, cfg, info);
         idle_limit_ms = 0;

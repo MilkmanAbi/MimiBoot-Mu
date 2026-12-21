@@ -1,19 +1,19 @@
 # Security
 
-What Slyvixen protects, against whom, how, and where it stops. Read this
+What MimiBoot-Mu protects, against whom, how, and where it stops. Read this
 before you rely on it in a product. Everything below says which chips it holds
 for; [HARDWARE-STATUS.md](HARDWARE-STATUS.md) says what has actually run.
 
 ## Who it defends against
 
-| Attacker | Can | Slyvixen's answer |
+| Attacker | Can | MimiBoot-Mu's answer |
 |---|---|---|
 | Code running in the app (a bug in your firmware, exploited) | Write the slots, the boot log and the config; call the flash controller directly | Signed images only, hash every boot; rollback floors kept in flash the app can't write; the bootloader region locked before the app starts (nRF) |
 | Someone on the console UART | Type commands, upload images | Console lock: changes need a signed challenge (CONSOLE_AUTH) |
 | Someone with a debug probe | Read and write everything, halt the CPU | Not the bootloader's job alone: lock the debug port (DEBUG_LOCK on nRF, `mbtool provision` for the persistent steps) |
 | Someone with a glitcher (voltage, clock, EM) | Skip an instruction or two | Not defended yet (see "Known gaps") |
 
-Out of scope: secrets in the app (Slyvixen holds none), side channels on the
+Out of scope: secrets in the app (MimiBoot-Mu holds none), side channels on the
 signing machine, a compromised build machine or signing key.
 
 ## Who decides what runs
@@ -22,7 +22,7 @@ The code execution authority is whoever holds a private key whose public half
 is in the build's `KEYS` file.
 
 - With `REQUIRE_SIGNATURE` (the `secure` preset) only images signed by one of
-  those keys start: Slyvixen images (Ed25519, ECDSA P-256 or LMS over the
+  those keys start: MimiBoot images (Ed25519, ECDSA P-256 or LMS over the
   whole header, which holds the payload's SHA-256, versions, target and
   handoff address) and Zephyr/MCUboot images (Ed25519 or ECDSA TLV over
   imgtool's digest).
@@ -36,7 +36,7 @@ is in the build's `KEYS` file.
 
 To check whether a given image may run on a board:
 
-    python tools/mbtool.py info app.mimg --pub keys/slyvixen.pub
+    python tools/mbtool.py info app.mimg --pub keys/mimiboot.pub
 
 It prints the signature check, the security version and the target. Compare
 the security version with the board's floor (`log` on the console, or
@@ -176,7 +176,7 @@ bootloader. With `REVOKE_KEYS` a board can drop one of its keys in the field:
 ## Encrypted images
 
 With `ENCRYPTED_IMAGES` an update file can be kept private on its way to the
-board. The scheme is MCUboot's, so imgtool and Slyvixen agree on it:
+board. The scheme is MCUboot's, so imgtool and MimiBoot-Mu agree on it:
 
 - The payload is encrypted with AES-128 or AES-256 in counter mode, under a
   fresh random key for each image. The counter block is 12 zero bytes and
@@ -185,7 +185,7 @@ board. The scheme is MCUboot's, so imgtool and Slyvixen agree on it:
   0x33). The envelope holds an ephemeral X25519 public key, an HMAC-SHA256
   tag, and the AES key encrypted with a zero counter. Both keys come from
   HKDF-SHA256 with no salt and the info string `MCUBoot_ECIES_v1`.
-- In a Slyvixen image file the envelope sits right after the 256-byte header,
+- In a MimiBoot image file the envelope sits right after the 256-byte header,
   in the header sector. The header's `SLY_IMG_F_ENCRYPTED` flag says it is
   there.
 - The hash and the signature cover the plaintext, so a signed and encrypted
@@ -194,7 +194,7 @@ board. The scheme is MCUboot's, so imgtool and Slyvixen agree on it:
 `mbtool keygen --type x25519` makes a board key: `board.key` goes into the
 build as `ENC_KEY`, and `mbtool pack --encrypt board.pub` encrypts for it.
 
-Slyvixen decrypts while the image comes in, over the console (`mbtool
+MimiBoot-Mu decrypts while the image comes in, over the console (`mbtool
 install`) or SMP:
 
 - The envelope is opened and its tag checked before the slot is erased. An
@@ -211,7 +211,7 @@ the files sit before they reach the board.
 
 - **The chip's flash.** The decryption key is compiled into the bootloader, so:
   - every board built from the same binary shares it;
-  - whoever has `slyvixen.bin`, or the build folder with its generated
+  - whoever has `mimiboot.bin`, or the build folder with its generated
     config header, has the key;
   - on a chip whose debug port is open, a probe reads the key and the
     decrypted images.
@@ -225,12 +225,12 @@ the files sit before they reach the board.
 
 **Limits:**
 
-- Only Slyvixen's console and SMP decrypt. The client library refuses
+- Only MimiBoot-Mu's console and SMP decrypt. The client library refuses
   encrypted images, because an app would need the key.
 - An imgtool-encrypted Zephyr image isn't taken into a slot either: its
   envelope comes after the payload, so it can't be opened before the slot is
   written. The envelope format is the same, though, and the tests check
-  Slyvixen's decryption against envelopes imgtool made.
+  MimiBoot-Mu's decryption against envelopes imgtool made.
 - Stage-1 images can't be encrypted, because stage 0 has no key.
 - `ramboot` takes encrypted RAM images and decrypts them into RAM.
 
@@ -258,7 +258,7 @@ images: only someone who has unlocked the console can send envelopes to time.
 
 With `BOOT_RECORD`, an image that asks for it (an `SLY_BOOT_RECORD_BUFFER` in
 its RAM, see `include/slyvixen/record.h`; mbtool puts its address in the
-header) gets a record of what held on this boot. Slyvixen writes it after
+header) gets a record of what held on this boot. MimiBoot-Mu writes it after
 every check has passed, right before the jump. It says:
 
 - whether the signature verified, and against which key id;
@@ -267,7 +267,7 @@ every check has passed, right before the jump. It says:
 - the image's version and security version, and the rollback floor in force;
 - the payload hash;
 - the SHA-256 of the bootloader's own image in flash. That is exactly what
-  `slyvixen.bin` holds, so it can be recomputed from the build;
+  `mimiboot.bin` holds, so it can be recomputed from the build;
 - a measurement: SHA-256 of `"MimiBoot measure v1\0"`, the bootloader hash
   and the image header's signed bytes. Those bytes hold the payload hash,
   version, security version, flags and key id.
@@ -278,19 +278,19 @@ recompute the measurement and compare. The QEMU test does exactly that.
 It's a report, not attestation. Nothing in it is signed by the device, and
 the image can change the record after it starts, so it is as trustworthy as
 the image passing it on. Proper attestation needs a device secret the app
-can't read (DICE-style), which these chips don't give Slyvixen in a form
+can't read (DICE-style), which these chips don't give MimiBoot-Mu in a form
 it can hide.
 
 ## Updating the bootloader itself (two-stage)
 
-A one-stage Slyvixen can't replace itself: a bug in it is fixed with a debug
+A one-stage MimiBoot-Mu can't replace itself: a bug in it is fixed with a debug
 probe. With `TWO_STAGE` it is split in two:
 
 - **Stage 0**, at the start of flash: about 10 KB, never updated in the field.
   It reads the two stage-1 copies, checks them, keeps a few records in the
   store at the end of its region, and starts one. No console, no uploads.
 - **Stage 1**, the whole bootloader you know (console, uploads, A/B, configs),
-  in two copies, `s1a` and `s1b`. Each copy is a Slyvixen image linked for its
+  in two copies, `s1a` and `s1b`. Each copy is a MimiBoot image linked for its
   own slot and flagged as a stage 1 (`SLY_IMG_F_STAGE1`, inside the signed
   bytes).
 
@@ -369,18 +369,18 @@ Notes:
 - On nRF the lock also covers the golden (recovery) slot (`LOCK_GOLDEN`, on by
   default with `BOOT_LOCK` and an A/B + golden layout), so a compromised app
   can't erase what the board falls back to. New golden images go in through
-  Slyvixen's own upload, which runs before the lock.
+  MimiBoot-Mu's own upload, which runs before the lock.
 - The nRF locks are written from Nordic's register descriptions and the nRF
   Connect SDK's own flash-protection drivers. They compile for every nRF
   board; they haven't run on silicon yet.
 - STM32 write protection also stops the bootloader writing its own region.
-  Slyvixen never needs to, which is why the protected floor store exists only
+  MimiBoot-Mu never needs to, which is why the protected floor store exists only
   where the lock can be applied after the bootloader's own writes (nRF).
 - SAM D21's BOOTPROT covers at most 32 KB. A bootloader region larger than
   that (the default 48 KB with signatures and the console) can't be protected
   exactly; build a smaller one (`BOOT_SIZE`) first. Software can rewrite the
   user row that holds BOOTPROT; a change only takes effect after a reset, but
-  Slyvixen doesn't yet check and restore it at boot.
+  MimiBoot-Mu doesn't yet check and restore it at boot.
 - The fuse and option-byte steps are printed, never run. Several can't be
   undone without erasing the chip; RDP level 2 and RP2350 OTP can't be undone
   at all.
@@ -454,7 +454,7 @@ falls back.
 | Mechanism | Used for |
 |---|---|
 | Ed25519 (RFC 8032) | image signatures, console unlock, signed config |
-| ECDSA P-256 (FIPS 186, `ECDSA`) | image signatures: Slyvixen images and imgtool `ecdsa-p256` Zephyr images |
+| ECDSA P-256 (FIPS 186, `ECDSA`) | image signatures: MimiBoot images and imgtool `ecdsa-p256` Zephyr images |
 | LMS (RFC 8554, SP 800-208, `LMS`) | image signatures, post-quantum: SHA-256 and SHA-256/192, H5 to H25, W1 to W8 |
 | SHA-256 | payload hashes, the digest ECDSA signs, LMS; Ed25519 uses SHA-512 internally |
 | X25519 (RFC 7748), HKDF / HMAC-SHA256 (RFC 5869 / 4231), AES-128/256-CTR (FIPS 197, SP 800-38A) | encrypted images (`ENCRYPTED_IMAGES`): MCUboot's ECIES-X25519 envelope |

@@ -1,5 +1,5 @@
 /*
- * Slyvixen - RISC-V reset entry (machine mode, one hart)
+ * MimiBoot-Mu - RISC-V reset entry (machine mode, one hart)
  *
  * Interrupts off, the trap vector, gp and sp, .data copied and .bss zeroed,
  * then main(). The linker script (the board's) provides the symbols.

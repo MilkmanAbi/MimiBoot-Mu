@@ -1,5 +1,5 @@
 /*
- * Slyvixen - simulated port for host tests
+ * MimiBoot-Mu - simulated port for host tests
  */
 #ifndef SLYVIXEN_SIM_PORT_H
 #define SLYVIXEN_SIM_PORT_H

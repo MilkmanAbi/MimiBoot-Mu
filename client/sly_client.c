@@ -1,5 +1,5 @@
 /*
- * Slyvixen client library (see sly_client.h)
+ * MimiBoot-Mu client library (see sly_client.h)
  */
 #include "client/sly_client.h"
 #include <stdio.h>
@@ -53,7 +53,7 @@ int sly_client_other_slot(void) { return self == SLY_SLOT_A ? SLY_SLOT_B : SLY_S
 
 // Take the handoff only if it was written for *this* image this boot, then
 // clear it so nothing later mistakes it for a fresh one.
-// A v1 block (160 bytes, an older Slyvixen) is taken as well: its v2 part reads as zeros.
+// A v1 block (160 bytes, an older MimiBoot-Mu) is taken as well: its v2 part reads as zeros.
 void sly_client_set_handoff(volatile sly_handoff_t *h) {
     ho_valid = false;
     ho_buf = h;
@@ -254,7 +254,7 @@ int sly_client_install_begin(int slot, const sly_image_hdr_t *hdr) {
     if (sly_stage1_accepts(port, slot, hdr) != SLY_OK)
         return SLY_E_REFUSED; // a bootloader stage 1 in an app slot, or anything in a stage-1 slot
     if (hdr->flags & SLY_IMG_F_ENCRYPTED)
-        return SLY_E_UNSUPP; // only Slyvixen holds the key: send encrypted images to its console / SMP
+        return SLY_E_UNSUPP; // only MimiBoot-Mu holds the key: send encrypted images to its console / SMP
     sly_slot_info_t tmp;
     memset(&tmp, 0, sizeof(tmp));
     tmp.hdr = *hdr;
@@ -432,7 +432,7 @@ int sly_client_transport(void) {
                                                          : SLY_VIA_LEGACY;
 }
 
-// The old one-shot requests in the log (any Slyvixen): what they can say
+// The old one-shot requests in the log (any MimiBoot-Mu): what they can say
 static int legacy(const sly_control_request_t *q) {
     switch (q->action) {
     case SLY_CONTROL_MENU:

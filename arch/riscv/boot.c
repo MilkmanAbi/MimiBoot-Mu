@@ -1,5 +1,5 @@
 /*
- * Slyvixen - RISC-V: starting images, faults (machine mode)
+ * MimiBoot-Mu - RISC-V: starting images, faults (machine mode)
  *
  * An image is started the way a reset would start it, as far as the bootloader
  * can arrange: interrupts off, mie cleared, the instruction stream synced

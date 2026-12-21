@@ -1,5 +1,5 @@
 /*
- * Slyvixen - receiving an image over a byte stream (see sly/kernel.h)
+ * MimiBoot-Mu - receiving an image over a byte stream (see sly/kernel.h)
  *
  * One implementation for the bootloader's console (`recv`, `ramboot`) and
  * for a running app taking an OTA update (an OS command like `boot recv`): only the

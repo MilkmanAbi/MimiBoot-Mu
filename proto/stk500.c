@@ -1,5 +1,5 @@
 /*
- * Slyvixen - STK500v1 uploads (the micro kernel's protocol: avrdude -c arduino,
+ * MimiBoot-Mu - STK500v1 uploads (the micro kernel's protocol: avrdude -c arduino,
  * the Arduino IDE). Written from Atmel's AVR061; no code from other bootloaders.
  *
  * Nothing heard for CONFIG_TIMEOUT_MS: start the app (from a real reset), or,

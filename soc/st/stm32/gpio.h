@@ -1,4 +1,4 @@
-/* Slyvixen - STM32 pins: mode, write, read (F1's nibbles, or MODER) */
+/* MimiBoot-Mu - STM32 pins: mode, write, read (F1's nibbles, or MODER) */
 #ifndef SLY_STM32_GPIO_H
 #define SLY_STM32_GPIO_H
 

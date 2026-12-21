@@ -1,5 +1,5 @@
 /*
- * Slyvixen - block devices, SD cards, and the files on them
+ * MimiBoot-Mu - block devices, SD cards, and the files on them
  *
  * A block device is read-only here: nothing in the bootloader writes a card.
  */

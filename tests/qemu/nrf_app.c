@@ -1,6 +1,6 @@
 /*
- * Emulator test payload for nRF51 (QEMU microbit): what Slyvixen starts.
- * Cortex-M0 has no VTOR, so Slyvixen relays exceptions through its own table
+ * Emulator test payload for nRF51 (QEMU microbit): what MimiBoot-Mu starts.
+ * Cortex-M0 has no VTOR, so MimiBoot-Mu relays exceptions through its own table
  * to the table whose address it left in the RAM word at 0x20000000. This app
  * raises an SVC and an NVIC interrupt and counts that its handlers ran.
  *

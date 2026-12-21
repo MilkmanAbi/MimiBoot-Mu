@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Slyvixen micro variants + test sketches here, run them in simavr with
+"""Build MimiBoot-Mu micro variants + test sketches here, run them in simavr with
 avrdude (tests/avr/run_sim.py, in WSL on Windows)."""
 import json
 import os
@@ -70,7 +70,7 @@ def main():
         boot = info["flash_region"]
         print(f"{name}: {info['flash_used']} bytes in a {boot}-byte boot section")
         v1 = build_app(gcc, mcu, hz, "v1", boot, out, stage=name == "stage")
-        entry = {"board": board, "mcu": mcu, "part": PARTS[mcu], "hz": hz, "boot_elf": to_linux(out / "slyvixen-micro.hex"),
+        entry = {"board": board, "mcu": mcu, "part": PARTS[mcu], "hz": hz, "boot_elf": to_linux(out / "mimiboot-micro.hex"),
                  "boot_start": info["boot_start"], "app_v1": to_linux(v1), "page": t.get("page")}
         if name == "stage":
             v2 = build_app(gcc, mcu, hz, "v2", boot, out, stage=True, fmt="binary")

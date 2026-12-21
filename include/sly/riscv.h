@@ -1,5 +1,5 @@
 /*
- * Slyvixen - what arch/riscv offers a board (machine mode), and what it needs
+ * MimiBoot-Mu - what arch/riscv offers a board (machine mode), and what it needs
  */
 #ifndef SLY_RISCV_H
 #define SLY_RISCV_H

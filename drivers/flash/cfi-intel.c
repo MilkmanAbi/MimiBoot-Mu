@@ -1,5 +1,5 @@
 /*
- * Slyvixen - parallel NOR flash, CFI Intel/Sharp command set
+ * MimiBoot-Mu - parallel NOR flash, CFI Intel/Sharp command set
  *
  * One driver, any number of chips: each sly_flash_t points at a
  * sly_cfi_flash_t (its base address and erase block) through .priv, and the

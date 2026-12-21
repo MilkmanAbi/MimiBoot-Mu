@@ -4,9 +4,9 @@
 
 config OUTPUT_DIR
 	string "Output folder (each board gets a subfolder)"
-	default "~/Slyvixen"
+	default "~/MimiBoot"
 	help
-	  Where builds go: <folder>/<board>/. The default is Slyvixen in your home
+	  Where builds go: <folder>/<board>/. The default is MimiBoot-Mu in your home
 	  folder.
 
 	  Type any path, with or without quotes ("D:/firmware/boot" or

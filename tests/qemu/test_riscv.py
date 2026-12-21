@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Slyvixen on QEMU riscv32 virt (Linux / WSL): the RISC-V port, the CFI flash
+"""MimiBoot-Mu on QEMU riscv32 virt (Linux / WSL): the RISC-V port, the CFI flash
 and 16550 drivers and the kernel, end to end.
 
 The bootloader runs from flash bank 0; slots, boot log and config are on bank 1.
@@ -43,7 +43,7 @@ def build_loader(work: Path) -> Path:
     o, cfg = work / "boot", work / "boot.config"
     run([sys.executable, ROOT / "mu", "-c", cfg, "defconfig", "riscv-virt"], cwd=work)
     run([sys.executable, ROOT / "mu", "-c", cfg, "build", "-o", o], cwd=work)
-    return o / "slyvixen.bin"
+    return o / "mimiboot.bin"
 
 
 def build_app(work: Path, name: str, slot: str, version="1.0.0", golden=False) -> Path:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mu: MuConfigurator, Slyvixen's configuration and build tool. `./mu --help`, docs/mu.md."""
+"""mu: MuConfigurator, MimiBoot-Mu's configuration and build tool. `./mu --help`, docs/mu.md."""
 import sys
 from pathlib import Path
 

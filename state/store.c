@@ -1,5 +1,5 @@
 /*
- * Slyvixen - protected rollback floors (and the rest of the protected store)
+ * MimiBoot-Mu - protected rollback floors (and the rest of the protected store)
  *
  * The boot log holds the anti-rollback floor (min_security) and the newest
  * golden version, but the log is ordinary flash the running app writes, so an

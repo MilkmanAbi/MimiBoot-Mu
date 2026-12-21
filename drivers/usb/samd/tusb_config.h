@@ -1,5 +1,5 @@
 /*
- * Slyvixen: TinyUSB configuration for the USB console (one CDC-ACM port,
+ * MimiBoot-Mu: TinyUSB configuration for the USB console (one CDC-ACM port,
  * device only, no RTOS). TinyUSB reads this from every one of its files.
  */
 #ifndef SLY_TUSB_CONFIG_H

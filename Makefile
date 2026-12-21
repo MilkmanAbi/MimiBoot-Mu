@@ -1,4 +1,4 @@
-# Slyvixen: the kernel's make targets, around mu (MuConfigurator).
+# MimiBoot-Mu: the kernel's make targets, around mu (MuConfigurator).
 #
 #   make uno_defconfig          start .config for a board (make help-boards lists them)
 #   make menuconfig             the menu (classic-menuconfig, guiconfig: kconfiglib's)

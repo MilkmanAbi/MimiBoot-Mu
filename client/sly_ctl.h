@@ -1,7 +1,7 @@
 /*
  * mbctl: the bootloader as commands for your own shell (FreeRTOS+CLI, Zephyr's
  * shell, a UART line reader, your OS's /bin). What bootctl and grub-reboot are
- * to a Linux box, for a board running Slyvixen.
+ * to a Linux box, for a board running MimiBoot-Mu.
  *
  *   sly_client_init(&port); sly_client_set_handoff(&sly_handoff);   // as usual, first
  *   sly_ctl_line(line, print, ctx);        // "mbctl" stripped or not: "reboot menu", "slots" ...

@@ -1,4 +1,4 @@
-title: Slyvixen
+title: MimiBoot-Mu
 description: "A bootloader for microcontrollers that you configure like the Linux kernel."
 baseurl: /MimiBoot-Mu
 repo: https://github.com/MilkmanAbi/MimiBoot-Mu

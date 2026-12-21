@@ -1,5 +1,5 @@
 /*
- * Slyvixen - AVR Timer/Counter1 as a polled tick (CTC, /1024, SLY_MICRO_TICK_HZ)
+ * MimiBoot-Mu - AVR Timer/Counter1 as a polled tick (CTC, /1024, SLY_MICRO_TICK_HZ)
  */
 #include <avr/io.h>
 #include "sly/micro.h"

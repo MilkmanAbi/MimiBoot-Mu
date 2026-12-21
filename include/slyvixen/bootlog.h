@@ -1,5 +1,5 @@
 /*
- * Slyvixen - boot control log (BCL), record version 2
+ * MimiBoot-Mu - boot control log (BCL), record version 2
  *
  * All boot state lives in an append-only log spread over two flash sectors.
  * Each record is a complete snapshot with a sequence number and a CRC, so

@@ -1,5 +1,5 @@
 /*
- * Slyvixen on RP2350
+ * MimiBoot-Mu on RP2350
  *
  * The bootrom starts this image from the beginning of flash. The normal
  * path touches only flash, the SHA block and (for trial boots) the

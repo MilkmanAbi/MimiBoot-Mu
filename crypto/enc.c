@@ -1,5 +1,5 @@
 /*
- * Slyvixen - encrypted images: AES-CTR, HMAC-SHA256, HKDF, the key envelope
+ * MimiBoot-Mu - encrypted images: AES-CTR, HMAC-SHA256, HKDF, the key envelope
  * (see sly/kernel.h for the scheme; X25519 is in sly_ed25519.c, next to the
  * field arithmetic it shares with Ed25519)
  *

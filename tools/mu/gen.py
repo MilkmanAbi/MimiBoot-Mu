@@ -9,7 +9,7 @@ from .layout import EXT_BASE, Layout, LayoutError, ROLE_AB, ROLE_GOLDEN, ROLE_RU
 from .model import Config, parse_pin, parse_size
 
 ROLE_NAMES = {ROLE_AB: "A/B", ROLE_GOLDEN: "golden", 3: "aux", ROLE_STAGE1: "stage 1", ROLE_RUN: "run"}
-# what stage 0 is built without (two-stage builds): it reads Slyvixen images and nothing else
+# what stage 0 is built without (two-stage builds): it reads MimiBoot images and nothing else
 STAGE0_OFF = {"IMG_MCUBOOT": False, "IMG_RAW": False, "CONSOLE": False, "SHELL": False, "SHELL_DIAG": False,
               "RECV": False, "CFG_FILE": False, "CFG_SIGNED": False, "CONSOLE_AUTH": False, "GRUB": False,
               "CONTROL": False, "HANDOFF": False, "RAM_IMAGES": False, "SCRUB_RAM": False, "SMP": False,
@@ -557,17 +557,17 @@ SECTIONS {{
   .data : {{ _sdata = .; *(.data*) . = ALIGN(4); _edata = .; }} > RAM AT > FLASH
   .bss (NOLOAD) : {{ _sbss = .; *(.bss*) *(COMMON) . = ALIGN(4); _ebss = .; }} > RAM
   end = _ebss; _end = end;
-  /* the bootloader's image in flash, as slyvixen.bin holds it (BOOT_RECORD measures it) */
+  /* the bootloader's image in flash, as mimiboot.bin holds it (BOOT_RECORD measures it) */
   _mb_image_start = ORIGIN(FLASH);
   _mb_image_end = LOADADDR(.data) + SIZEOF(.data);
-  ASSERT(_ebss + _stack_size <= _estack, "Slyvixen: RAM too small for data + stack: turn features off")
+  ASSERT(_ebss + _stack_size <= _estack, "MimiBoot-Mu: RAM too small for data + stack: turn features off")
 }}
 """
 
 
 def _link_rows(slots, mh: int) -> list[str]:
     return ["", "Link your firmware for a slot at:",
-            "  Slyvixen image (mbtool pack)   slot address + 0x1000   (vector table there)",
+            "  MimiBoot image (mbtool pack)   slot address + 0x1000   (vector table there)",
             f"  Zephyr / MCUboot image         slot address + 0x{mh:x}    "
             f"(imgtool --header-size 0x{mh:x}, CONFIG_ROM_START_OFFSET=0x{mh:x})",
             "  raw .bin (FreeRTOS, bare)      slot address            (needs IMG_RAW)", "",
@@ -608,7 +608,7 @@ def mcu_outputs(cfg: Config, lay: Layout, out: Path, loader_ram: int | None = No
            **({"run": {"address": fb + run.offset, "size": run.size}} if run else {}),
            "notes": lay.notes}
     (out / "layout.json").write_text(json.dumps(doc, indent=2) + "\n")
-    rows = [f"Slyvixen layout for {t.name} ({t.chip_name}, {lay.flash_size // 1024} KB flash at 0x{fb:08x})",
+    rows = [f"MimiBoot-Mu layout for {t.name} ({t.chip_name}, {lay.flash_size // 1024} KB flash at 0x{fb:08x})",
             "", f"  {'region':8} {'address':>12} {'size':>8}  role"]
     for r in sorted(lay.regions(), key=lambda r: r.offset):
         role = ROLE_NAMES.get(r.role, "") if r in lay.slots else "the app's own (DATA_SIZE)" if r is lay.data else ""
@@ -642,11 +642,11 @@ def mcu_outputs(cfg: Config, lay: Layout, out: Path, loader_ram: int | None = No
                  "RAM while it runs, so it writes no handoff there (the app's RAM is free to use it afterwards)."]
     rows += [""] + [f"note: {n}" for n in lay.notes]
     (out / "layout.txt").write_text("\n".join(rows) + "\n")
-    # an app linker MEMORY snippet per slot (Slyvixen images)
+    # an app linker MEMORY snippet per slot (MimiBoot images)
     ram, _ = mcu_ram(cfg)
     for s in slots:
         (out / f"app-slot-{s['name']}.ld").write_text(
-            f"/* Slyvixen: link a Slyvixen image for slot {s['name']} (mbtool pack --target {t.chip_name[:15]}) */\n"
+            f"/* MimiBoot-Mu: link a MimiBoot image for slot {s['name']} (mbtool pack --target {t.chip_name[:15]}) */\n"
             f"MEMORY {{\n  FLASH (rx)  : ORIGIN = 0x{s['link_native']:08x}, LENGTH = 0x{s['max_native']:x}\n"
             f"  RAM   (rwx) : ORIGIN = 0x{rb + resv:08x}, LENGTH = 0x{ram - resv:x}\n}}\n")
     (out / "zephyr-partitions.overlay").write_text(zephyr_overlay(cfg, lay))
@@ -665,7 +665,7 @@ def client_sources(cfg: Config) -> list[str]:
 
 def client_recipe(cfg: Config, out: Path) -> str:
     from .model import ROOT
-    hdr = (out / "slyvixen_config.h").resolve().as_posix()
+    hdr = (out / "mimiboot_config.h").resolve().as_posix()
     srcs = " \\\n    ".join((ROOT / s).as_posix() for s in client_sources(cfg))
     vendor = cfg.t.get("vendor")
     extra = " -fno-delete-null-pointer-checks" if flash_base(cfg) == 0 else ""
@@ -678,7 +678,7 @@ def client_recipe(cfg: Config, out: Path) -> str:
                "L4/G0/G4 drivers have not run on hardware yet (docs/HARDWARE-STATUS.md).")
     else:
         ran = f"None of the flash-writing calls has run on {vendor.upper()} hardware yet (docs/HARDWARE-STATUS.md)."
-    return f"""Slyvixen app side for {cfg.t.name}: status, confirm, requests, A/B install, OTA.
+    return f"""MimiBoot-Mu app side for {cfg.t.name}: status, confirm, requests, A/B install, OTA.
 Compile these with your app (same -mcpu as the app, any optimisation):
 
     {srcs}
@@ -686,7 +686,7 @@ Compile these with your app (same -mcpu as the app, any optimisation):
 with
     -DSLY_CM_CLIENT{extra} -DSLY_CONFIG_HEADER=\\"{hdr}\\" -I{ROOT.as_posix()} -I{(ROOT / 'include').as_posix()}
 
-Use the same slyvixen_config.h as the bootloader on the board (it carries the layout).
+Use the same mimiboot_config.h as the bootloader on the board (it carries the layout).
 
     #include "client/sly_client.h"
     extern const sly_port_t sly_mcu_port;
@@ -706,13 +706,13 @@ latency in mind. sly_client_install_write(): pass chunks that start on a
 
 def zephyr_overlay(cfg: Config, lay: Layout) -> str:
     mh = mcuboot_hdr(cfg)
-    parts = [("boot_partition", "slyvixen", lay.boot.offset, lay.boot.size)]
+    parts = [("boot_partition", "mimiboot", lay.boot.offset, lay.boot.size)]
     names = {0: "slot0_partition", 1: "slot1_partition", 2: "slot2_partition"}
     for i, s in enumerate(lay.slots):
         if s.offset >= EXT_BASE:
             continue                    # on the external flash: not in this partition table
         if s.role in (ROLE_STAGE1, ROLE_RUN):       # the bootloader's own copies: named, so nothing else lands there
-            parts.append((f"slyvixen_{s.name}_partition", f"slyvixen-{s.name}", s.offset, s.size))
+            parts.append((f"mimiboot_{s.name}_partition", f"mimiboot-{s.name}", s.offset, s.size))
         else:
             parts.append((names.get(i, f"slot{i}_partition"), f"image-{i}", s.offset, s.size))
     if lay.data.size:                   # the label Zephyr's settings, NVS and littlefs look for
@@ -728,13 +728,13 @@ def zephyr_overlay(cfg: Config, lay: Layout) -> str:
         f"\t\t{lab}: partition@{off:x} {{\n\t\t\tlabel = \"{name}\";\n\t\t\treg = <0x{off:x} 0x{size:x}>;\n\t\t}};\n"
         for lab, name, off, size in parts)
     return f"""/*
- * Slyvixen flash partitions for a Zephyr app (generated by muconfigurator.py).
+ * MimiBoot-Mu flash partitions for a Zephyr app (generated by muconfigurator.py).
  * Build the app with CONFIG_BOOTLOADER_MCUBOOT=y and CONFIG_ROM_START_OFFSET=0x{mh:x}
  * so it links at slot0 + 0x{mh:x}:
  *   west build -b <board> -- -DDTC_OVERLAY_FILE=zephyr-partitions.overlay
  * then: imgtool sign --header-size 0x{mh:x} --pad-header --align 8 --version 1.0.0
  *         --slot-size 0x{lay.slots[0].size:x} [--key key-ed25519.pem] zephyr.bin app.signed.bin
- * Slyvixen's boot-state log and config live at 0x{lo:x}..0x{hi:x}: no partition here
+ * MimiBoot-Mu's boot-state log and config live at 0x{lo:x}..0x{hi:x}: no partition here
  * covers them, so keep Zephyr's settings/storage out of that range.
 {storage} */
 / {{

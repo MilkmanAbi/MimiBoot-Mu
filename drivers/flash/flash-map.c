@@ -1,5 +1,5 @@
 /*
- * Slyvixen - several flash chips as one: each operation goes to the chip that
+ * MimiBoot-Mu - several flash chips as one: each operation goes to the chip that
  * has that piece of the address space (include/sly/flash-map.h). One that
  * runs from a chip into the next, or into a gap, is refused: no region does.
  */

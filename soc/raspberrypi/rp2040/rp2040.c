@@ -1,4 +1,4 @@
-/* RP2040 port of the supplied Slyvixen core. The RAM-probe build starts with
+/* RP2040 port of the supplied MimiBoot-Mu core. The RAM-probe build starts with
  * every flash write refused. Backup/JEDEC commands do not change flash. */
 #include "sly/kernel.h"
 #include "pico/bootrom.h"
@@ -289,7 +289,7 @@ int main(void) {
 #ifdef SLY_RAM_PROBE
     while (!stdio_usb_connected())
         sleep_ms(1);
-    puts("Slyvixen RP2040 RAM probe; flash writes locked");
+    puts("MimiBoot-Mu RP2040 RAM probe; flash writes locked");
     char line[80];
     for (;;) {
         printf("probe> ");
@@ -324,8 +324,8 @@ int main(void) {
             }
             write_port((const char *)&crc, 4);
             puts("\nBACKUP DONE");
-        } else if (!strcmp(line, "slyvixen")) {
-            puts("Entering Slyvixen, flash writes remain locked");
+        } else if (!strcmp(line, "mimiboot")) {
+            puts("Entering MimiBoot-Mu, flash writes remain locked");
             break;
         } else if (!strcmp(line, "enable-writes AFTER-BACKUP")) {
             if (jedec[2] < 16 || jedec[2] > 24 || (1u << jedec[2]) < layout.flash_size) {
@@ -338,7 +338,7 @@ int main(void) {
         } else if (!strcmp(line, "bootsel"))
             rom();
         else
-            puts("jedec | backup <exact bytes> | slyvixen | enable-writes AFTER-BACKUP | bootsel");
+            puts("jedec | backup <exact bytes> | mimiboot | enable-writes AFTER-BACKUP | bootsel");
     }
 #endif
     sly_main(&sly_rp2040_port);

@@ -1,7 +1,7 @@
 /*
- * Slyvixen - the micro kernel: what to do on a reset
+ * MimiBoot-Mu - the micro kernel: what to do on a reset
  *
- * The smallest Slyvixen build, for boot regions of a few KB (megaAVR today):
+ * The smallest MimiBoot-Mu build, for boot regions of a few KB (megaAVR today):
  *
  *   - decide: start the app now, or listen for an upload first
  *   - check:  CRC-32 of the app against the record written at upload time

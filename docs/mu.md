@@ -1,4 +1,4 @@
-# mu: configuring and building Slyvixen
+# mu: configuring and building MimiBoot-Mu
 
 `mu` (MuConfigurator) turns the tree into a bootloader for one board: it
 holds the configuration, checks it, plans the flash, builds, and tells other
@@ -9,7 +9,7 @@ CMake module over the same engine.
 ./mu defconfig nucleo-f411re hobby     # a board, then a preset
 ./mu menuconfig                         # change things in the menu
 ./mu set DATA_SIZE=128K TRIES=5         # ...or from a script
-./mu build                              # -> ~/Slyvixen/nucleo-f411re/ (OUTPUT_DIR)
+./mu build                              # -> ~/MimiBoot/nucleo-f411re/ (OUTPUT_DIR)
 ./mu space                              # where the flash went
 ```
 
@@ -58,7 +58,7 @@ applies the board's `defconfig`, then A, then B; `mu merge A` applies A to the
 current `.config`. `mu savedefconfig` writes only what differs from the board's
 defaults: the file to keep in version control. `mu olddefconfig` rewrites a
 `.config` for the current tree, dropping options that no longer exist. It also
-reads Slyvixen's `MU_` files.
+reads 3.x's `MU_` files.
 
 Choices take their value names (`LAYOUT=ab+golden`) or their member symbols
 (`LAYOUT_AB_GOLDEN=y`).
@@ -106,7 +106,7 @@ A CI job that builds everything:
 
 ## What a build leaves
 
-Next to the images (`slyvixen.bin/.hex/.elf`, `slyvixen-micro.hex`, the RP UF2s):
+Next to the images (`mimiboot.bin/.hex/.elf`, `mimiboot-micro.hex`, the RP UF2s):
 
 | file | for |
 |---|---|

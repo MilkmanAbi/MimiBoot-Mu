@@ -1,10 +1,10 @@
 # What's been tested, and what hasn't
 
-Short version: **Slyvixen itself has not been on a real board yet.** The real-board
-column is from MimiBoot-Mu, the code it grew out of. Everything since then ran in
-emulators and simulators only.
+Short version: **the current code (4.0.0) has not been on a real board yet.** The
+real-board column is from 3.0.0 and older, before the big rewrite. Everything since
+then ran in emulators and simulators only.
 
-- **real board**: ran on hardware (MimiBoot-Mu 3.0.0 on a Nucleo-F103RB, older builds on the RP boards)
+- **real board**: ran on hardware (3.0.0 on a Nucleo-F103RB, older builds on the RP boards)
 - **emulator**: the actual binary ran in QEMU or simavr
 - **simulated**: the code ran on a PC, against a fake board or a model of the chip
 - **builds**: it compiles and fits, that's all

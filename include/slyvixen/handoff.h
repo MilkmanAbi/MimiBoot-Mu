@@ -1,5 +1,5 @@
 /*
- * Slyvixen - boot handoff (what the bootloader tells the image it starts),
+ * MimiBoot-Mu - boot handoff (what the bootloader tells the image it starts),
  * and the mailbox (what the running image tells the next boot)
  *
  * An image that wants it reserves a buffer in RAM that its startup code
@@ -9,14 +9,14 @@
  *     #include "slyvixen/handoff.h"
  *     SLY_HANDOFF_BUFFER;              // pico-sdk: in .uninitialized_data
  *
- * Right before starting the image Slyvixen writes the handoff there. It is
+ * Right before starting the image MimiBoot-Mu writes the handoff there. It is
  * bound to the boot: image_id must be the running image's own, and the
  * client library clears the magic once read, so a struct left over in RAM
  * from an earlier boot is never mistaken for this one. When there is no
  * valid handoff, sly_client_args() falls back to the config + log in flash.
  *
  * Versions. The image's header says how big its buffer is (handoff_size), and
- * Slyvixen never writes more than that:
+ * MimiBoot-Mu never writes more than that:
  *   v1  160 bytes: slot, entry, args, reset cause, loader version
  *   v2  320 bytes: v1, then capabilities, features, how the previous run ended,
  *       trial state, boot time, a random seed (SLY_HANDOFF_V2_SIZE buffers only)
@@ -25,7 +25,7 @@
  *
  * The mailbox goes the other way: before it resets, the running image may
  * leave an sly_mailbox_t in the same buffer (a reason, a message, what to boot
- * next). Slyvixen reads it first thing on the next boot, clears it, and acts
+ * next). MimiBoot-Mu reads it first thing on the next boot, clears it, and acts
  * on it without writing flash. RAM survives a reset, not a power cut: a
  * mailbox that is lost or damaged just means a normal boot (the client library
  * falls back to the boot log in flash for requests that must not be lost).
@@ -111,13 +111,13 @@ typedef struct {
     uint16_t version;           /* 1 or 2 */
     uint16_t size;              /* SLY_HANDOFF_V1_SIZE or SLY_HANDOFF_V2_SIZE */
     uint64_t image_id;          /* of the image this was written for */
-    uint32_t boot_count;        /* Slyvixen's log counter at this boot */
+    uint32_t boot_count;        /* MimiBoot-Mu's log counter at this boot */
     uint8_t  slot;              /* which slot (index) */
     uint8_t  kind;              /* SLY_KIND_* */
     uint8_t  entry;             /* config entry index (0xFF: none) */
     uint8_t  arch;              /* SLY_ARCH_* the image was started on */
     uint32_t reset_cause;       /* SLY_RESET_* */
-    uint32_t loader_version;    /* Slyvixen version, SLY_VERSION() */
+    uint32_t loader_version;    /* MimiBoot-Mu version, SLY_VERSION() */
     char     slot_name[8];
     char     entry_name[16];
     char     args[96];          /* the command line */

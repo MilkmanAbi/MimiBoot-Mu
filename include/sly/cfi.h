@@ -1,5 +1,5 @@
 /*
- * Slyvixen - parallel NOR flash with the CFI Intel/Sharp command set
+ * MimiBoot-Mu - parallel NOR flash with the CFI Intel/Sharp command set
  * (drivers/flash/cfi-intel.c). A board declares one sly_cfi_flash_t per chip
  * and makes a device of each:
  *

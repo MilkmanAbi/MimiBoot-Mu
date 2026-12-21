@@ -1,7 +1,7 @@
 # Bugs found, and what became of them
 
-1 to 9 were found in a code study of MimiBoot-Mu (commit 621e364) before the port. They were
-kept as they were until Slyvixen reached parity with that code (every step of the
+1 to 9 were found in a code study of 3.0.0 (commit 621e364) before the rewrite. They were
+kept as they were until the new code reached parity with it (every step of the
 port was checked against byte-identical binaries), then fixed, each with a
 regression test. Bugs found since follow below.
 

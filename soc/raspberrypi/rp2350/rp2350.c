@@ -1,13 +1,13 @@
 /*
- * Slyvixen - RP2350 port (Arm Cortex-M33 or Hazard3 RISC-V)
+ * MimiBoot-Mu - RP2350 port (Arm Cortex-M33 or Hazard3 RISC-V)
  *
  *   flash   reads through the untranslated, uncached XIP alias (0x1C000000):
  *           physical offsets, never stale after an erase/program
  *   hash    the SHA-256 block, fed by DMA (flash alias or SRAM)
  *   launch  XIP images: the bootrom's chain_image maps the slot at the flash
  *           base, so every slot runs the same binary linked at 0x10000000.
- *           RAM images: copied below Slyvixen's own RAM (the top 64 KB, see
- *           slyvixen_memmap.ld) and chained there; one for the *other*
+ *           RAM images: copied below MimiBoot-Mu's own RAM (the top 64 KB, see
+ *           mimiboot_memmap.ld) and chained there; one for the *other*
  *           architecture goes through rom_reboot(RAM_IMAGE | TO_RISCV/ARM),
  *           which switches the cores and starts it from SRAM.
  *   key     BOOT (QSPI chip select), read from RAM with flash idle
@@ -113,8 +113,8 @@ static int loader_prepare(sly_topology_t t) {
 #define MY_ARCH SLY_ARCH_ARM
 #endif
 
-// SRAM a RAM image (or a handoff) may use: everything below Slyvixen's own
-// RAM. The linker script puts Slyvixen at SLY_RP2350_LOADER_RAM and up.
+// SRAM a RAM image (or a handoff) may use: everything below MimiBoot-Mu's own
+// RAM. The linker script puts MimiBoot-Mu at SLY_RP2350_LOADER_RAM and up.
 #define SRAM_BASE_ADDR 0x20000000u
 #ifndef SLY_RP2350_LOADER_RAM
 #define SLY_RP2350_LOADER_RAM 0x20070000u
@@ -464,7 +464,7 @@ static bool f_can_start(const sly_image_hdr_t *h) {
         return (h->arch == SLY_ARCH_ARM || h->arch == SLY_ARCH_RISCV || h->arch == SLY_ARCH_ANY) &&
                f_ram_ptr(h->load_addr, h->payload_size) != NULL;
     // XIP: chain_image runs it on the current cores. An image for the other
-    // cores needs the other half of a universal Slyvixen to start it.
+    // cores needs the other half of a universal MimiBoot-Mu to start it.
     if (h->load_type != SLY_LOAD_CHAIN)
         return false;
 #ifdef SLY_RP2350_UNIVERSAL
@@ -631,7 +631,7 @@ static int f_self(void) {
     for (int i = 0; i < layout.n_slots; i++)
         if ((uint32_t)storage == layout.slot[i].offset + SLY_IMG_PAYLOAD_OFF)
             return i;
-    return SLY_SLOT_NONE; // not started by Slyvixen from a slot (flashed at 0, or a RAM image)
+    return SLY_SLOT_NONE; // not started by MimiBoot-Mu from a slot (flashed at 0, or a RAM image)
 }
 
 static void f_reboot(void) {

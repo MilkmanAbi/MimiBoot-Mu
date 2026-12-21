@@ -3,7 +3,7 @@
 For signing images on the host: keys are generated with os.urandom, signatures
 use deterministic nonces (RFC 6979), so the same key and message always give
 the same signature. Signatures are raw r || s (64 bytes, big-endian), public
-keys the raw point X || Y (64 bytes): the formats Slyvixen's verifier takes.
+keys the raw point X || Y (64 bytes): the formats MimiBoot-Mu's verifier takes.
 
 Not constant-time: fine on a signing machine you control, not for a device.
 """

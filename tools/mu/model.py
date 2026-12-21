@@ -1,4 +1,4 @@
-"""Slyvixen configuration model: options, boards, SoCs, .config files.
+"""MimiBoot-Mu configuration model: options, boards, SoCs, .config files.
 
 Where things come from:
   options, defaults, dependencies   the Kconfig tree (Kconfig files next to the code), via kconf.py
@@ -38,7 +38,7 @@ MENUS = {
     "Slots and updates": ("slots", "How many images the board holds and what happens when a new one arrives: A/B "
                           "pairs, a golden recovery image, trial boots that must be confirmed, rollback, the "
                           "crash-loop guard."),
-    "Image formats": ("formats", "What a slot may contain: Slyvixen's own images, Zephyr / MCUboot images, plain "
+    "Image formats": ("formats", "What a slot may contain: MimiBoot's own images, Zephyr / MCUboot images, plain "
                       "firmware binaries, images that run from RAM."),
     "Checks and security": ("security", "What the bootloader checks before it starts an image: the payload hash "
                             "(every boot, once, or never), Ed25519 signatures, the trusted keys."),
@@ -481,7 +481,7 @@ def _unquote(v: str) -> str:
 
 def parse_lines(db: Db, text: str) -> tuple[str | None, dict, list[str]]:
     """(board, {option: value}, notes) from .config text. Kconfig syntax (CONFIG_X=..., `# CONFIG_X is not set`,
-    a choice as its member: CONFIG_LAYOUT_AB=y) and MimiBoot-Mu's (MU_X=..., MU_BOARD="uno") are both read."""
+    a choice as its member: CONFIG_LAYOUT_AB=y) and 3.x's (MU_X=..., MU_BOARD="uno") are both read."""
     board, vals, notes = None, {}, []
     members = {}
     for o in db.options.values():
@@ -651,8 +651,8 @@ class Config:
         return [p for p in self.db.presets.values() if self.t.core in p.cores]
 
     def output_dir(self) -> Path:
-        """where `build` writes: OUTPUT_DIR/<board> (default ~/Slyvixen/<board>)"""
-        raw = str(self.effective("OUTPUT_DIR") or "").strip().strip('"').strip("'").strip() or "~/Slyvixen"
+        """where `build` writes: OUTPUT_DIR/<board> (default ~/MimiBoot/<board>)"""
+        raw = str(self.effective("OUTPUT_DIR") or "").strip().strip('"').strip("'").strip() or "~/MimiBoot"
         return Path(os.path.expandvars(os.path.expanduser(raw))) / self.board
 
     @staticmethod
@@ -768,7 +768,7 @@ class Config:
                     out.append(("error", "two-stage takes two slots for the stage-1 copies: at most 6 slots in all "
                                          "(fewer AUX_SLOTS)"))
                 if not e("IMG_NATIVE"):
-                    out.append(("error", "two-stage needs Slyvixen images (IMG_NATIVE): the stage-1 copies are ones"))
+                    out.append(("error", "two-stage needs MimiBoot images (IMG_NATIVE): the stage-1 copies are ones"))
                 if self.t.build == "mcu" and parse_size(self.t.get("flash")) < 192 * 1024:
                     out.append(("error", "two-stage needs about 100 KB for stage 0 and two stage-1 copies before any "
                                          "app slot: parts with 192 KB of flash or more"))
@@ -888,7 +888,7 @@ class Config:
     # ---- .config ----
     def dump(self) -> str:
         """the whole configuration, Kconfig syntax: what `mu savedefconfig` trims, what `load` reads"""
-        lines = [f"# Slyvixen configuration for {self.board}: {self.t.title}",
+        lines = [f"# MimiBoot-Mu configuration for {self.board}: {self.t.title}",
                  "# (mu menuconfig / mu set edit it; every option is listed, at its default or not)",
                  f"CONFIG_{self.db.boards[self.board]['symbol']}=y"]
         for o in self.options():

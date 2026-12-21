@@ -1,5 +1,5 @@
 /*
- * Slyvixen - what a platform provides
+ * MimiBoot-Mu - what a platform provides
  *
  * The kernel (image checks, boot log, config, policy, console, crypto) is
  * plain C with no SDK in it. Everything chip-specific comes in through the

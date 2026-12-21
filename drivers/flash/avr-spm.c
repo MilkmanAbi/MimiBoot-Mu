@@ -1,5 +1,5 @@
 /*
- * Slyvixen - AVR self-programming (SPM): page writes, and the flash service
+ * MimiBoot-Mu - AVR self-programming (SPM): page writes, and the flash service
  *
  * SPM only runs from the boot section, so apps that want to write their own
  * flash (staged updates, data) call the service through a fixed table at

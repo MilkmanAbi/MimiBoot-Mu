@@ -1,5 +1,5 @@
 /*
- * Slyvixen - RISC-V CLINT / ACLINT machine timer as the millisecond clock
+ * MimiBoot-Mu - RISC-V CLINT / ACLINT machine timer as the millisecond clock
  *
  * mtime is a free-running 64-bit counter at SLY_CLINT_HZ (QEMU virt: 10 MHz),
  * at SLY_CLINT_BASE + 0xBFF8. Read high, low, high again so a carry between

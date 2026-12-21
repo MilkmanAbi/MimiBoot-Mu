@@ -20,13 +20,13 @@ config KERNEL_FULL
 	bool
 	help
 	  The full kernel: kernel/, state/, console/, proto/, crypto/. Slots,
-	  checks, the console and the OS hooks (MimiBoot-Mu's "Komorebi" core).
+	  checks, the console and the OS hooks ("Komorebi" in 3.x).
 
 config KERNEL_MICRO
 	bool
 	help
 	  The micro kernel, kernel/micro/: for boot sections of a few KB
-	  (MimiBoot-Mu's "Lite" core).
+	  ("Lite" in 3.x).
 
 config BUILD_MCU
 	bool

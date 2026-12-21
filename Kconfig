@@ -1,11 +1,11 @@
-# Slyvixen: the root of the configuration tree.
+# MimiBoot-Mu: the root of the configuration tree.
 #
 # Options live in Kconfig files next to the code they switch; this file only
 # arranges them into menus. A board is a directory under boards/, its SoC is
 # described under soc/. Edit a .config with `mu menuconfig` (or `make
 # menuconfig`); `mu build` builds from it.
 
-mainmenu "Slyvixen configuration"
+mainmenu "MimiBoot-Mu configuration"
 
 # Board and SoC suggestions first: for a symbol defined in several places,
 # Kconfig takes the first default whose condition holds.

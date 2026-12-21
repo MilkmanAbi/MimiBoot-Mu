@@ -1,5 +1,5 @@
 /*
- * Slyvixen - SPI NOR flash: the command set every maker's chips share
+ * MimiBoot-Mu - SPI NOR flash: the command set every maker's chips share
  *
  * A chip that isn't there reads as all ones, exactly like an empty one. The
  * boot log would believe that and forget its images, so every operation first

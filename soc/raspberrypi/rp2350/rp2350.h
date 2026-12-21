@@ -1,5 +1,5 @@
 /*
- * Slyvixen - RP2350 port
+ * MimiBoot-Mu - RP2350 port
  */
 #ifndef SLYVIXEN_RP2350_H
 #define SLYVIXEN_RP2350_H

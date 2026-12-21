@@ -1,5 +1,5 @@
 /*
- * Slyvixen - AVR reset entry (the micro kernel's first instructions)
+ * MimiBoot-Mu - AVR reset entry (the micro kernel's first instructions)
  *
  * The first thing at the boot reset address (.init9 is where the linker puts
  * the start of .text without the C runtime): the zero register, interrupts

@@ -1,5 +1,5 @@
 /*
- * Slyvixen host tests: the SMP replies in the simulator's console output,
+ * MimiBoot-Mu host tests: the SMP replies in the simulator's console output,
  * decoded (base64, length, CRC-16/XMODEM) into header + CBOR. Shared by
  * test_kernel.c and test_auth.c.
  */

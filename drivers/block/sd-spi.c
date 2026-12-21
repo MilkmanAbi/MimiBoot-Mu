@@ -1,5 +1,5 @@
 /*
- * Slyvixen - SD cards over SPI: reading blocks
+ * MimiBoot-Mu - SD cards over SPI: reading blocks
  *
  * SD, SDHC and SDXC (the simplified physical layer specification's SPI mode), not
  * old MMC cards. Checksums are on, both ways, and a block that comes in wrong is

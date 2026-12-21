@@ -1,5 +1,5 @@
 /*
- * Slyvixen - the platform's flash read, and device classes with no device behind them
+ * MimiBoot-Mu - the platform's flash read, and device classes with no device behind them
  *
  * A platform points every class at something. One without a console or a
  * watchdog points at these: every operation is NULL, and the kernel checks

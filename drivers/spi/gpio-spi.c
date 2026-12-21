@@ -1,5 +1,5 @@
 /*
- * Slyvixen - SPI mode 0 on four GPIO pins
+ * MimiBoot-Mu - SPI mode 0 on four GPIO pins
  *
  * No SPI controller: any pins do, nothing to set up per chip, and nothing an app
  * has to undo. About 25 cycles a bit: 40 KB/s on an 8 MHz part, 300 at 64 MHz. That

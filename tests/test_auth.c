@@ -1,5 +1,5 @@
 /*
- * Slyvixen host tests: the console lock (built with CONFIG_CONSOLE_AUTH=1).
+ * MimiBoot-Mu host tests: the console lock (built with CONFIG_CONSOLE_AUTH=1).
  * What a locked console refuses and allows, bad unlock answers, the lockout.
  * A good answer needs a signature over a fresh nonce: the QEMU test does that
  * end to end with mbtool's own signing code.

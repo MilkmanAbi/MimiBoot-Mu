@@ -18,7 +18,7 @@ config SMP
 	  Speak the Simple Management Protocol on the console's UART, the subset
 	  MCUboot's serial recovery offers: image list, upload, test/confirm,
 	  erase, reset, echo, MCUmgr parameters. mcumgr, smpmgr, AuTerm and
-	  smpclient can then update the board: Slyvixen images and imgtool-signed
+	  smpclient can then update the board: MimiBoot images and imgtool-signed
 	  Zephyr images alike. Open the console first (button, a key right after
 	  reset, or the app's request); SMP lines and the menu share the UART.
 

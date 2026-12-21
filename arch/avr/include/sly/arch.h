@@ -1,5 +1,5 @@
 /*
- * Slyvixen - AVR memory model (what kernel code may assume on this ISA)
+ * MimiBoot-Mu - AVR memory model (what kernel code may assume on this ISA)
  *
  * Code and constants live in flash, a separate address space read with LPM
  * (ELPM past 64 KB). Kernel code never dereferences a flash address: it reads

@@ -1,5 +1,5 @@
 /*
- * Slyvixen - the RAM mailbox: what the running image leaves for the next boot
+ * MimiBoot-Mu - the RAM mailbox: what the running image leaves for the next boot
  * (format in slyvixen/handoff.h)
  *
  * First thing on a boot, before the decision, the bootloader looks in the

@@ -1,5 +1,5 @@
 /*
- * Slyvixen crypto known-answer tests: SHA-512 (FIPS 180-4 examples) and
+ * MimiBoot-Mu crypto known-answer tests: SHA-512 (FIPS 180-4 examples) and
  * Ed25519 (RFC 8032 section 7.1 vectors), plus the negative cases a
  * verifier has to get right. Called from test_kernel.c.
  */
@@ -289,7 +289,7 @@ void test_crypto(void) {
 
     // Wycheproof: every "valid" vector verifies, every "invalid" one doesn't.
     // "acceptable" ones (small-order and mixed-order keys, which RFC 8032 leaves
-    // open) are counted, not judged: Slyvixen's keys are its own, never an
+    // open) are counted, not judged: MimiBoot-Mu's keys are its own, never an
     // attacker's choice. Signatures that aren't 64 bytes never reach the
     // verifier (the image header has exactly 64), so they count as refused.
     printf("Ed25519 (Wycheproof, %u vectors)\n", (unsigned)(sizeof wp_ed25519 / sizeof wp_ed25519[0]));

@@ -15,7 +15,7 @@ def _kb(n: int) -> str:
 
 def render(db: Db) -> str:
     sizes = {k: v for k, v in load().items() if k != "boards"}     # (per-board bases: the TUI's gauge)
-    lines = ["# Slyvixen options", "",
+    lines = ["# MimiBoot-Mu options", "",
              "Generated from the Kconfig tree by `python muconfigurator.py docs`; don't edit by hand.",
              "Set options in the TUI (`python muconfigurator.py`) or with `python muconfigurator.py set ID=value`.", ""]
     if sizes:

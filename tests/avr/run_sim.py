@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""(Linux side) Run Slyvixen micro in simavr and drive it with the real avrdude.
+"""(Linux side) Run MimiBoot-Mu micro in simavr and drive it with the real avrdude.
 
 Called by tests/avr/test_avr.py with a JSON description of the builds.
 Needs simavr's library + headers and avrdude: SIM_ROOT points at an

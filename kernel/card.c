@@ -1,5 +1,5 @@
 /*
- * Slyvixen - an update from a file on a card
+ * MimiBoot-Mu - an update from a file on a card
  *
  * The file is an image as mbtool or imgtool makes it. It is shown to the image
  * code as a flash device with one slot in it, so the same functions that check a

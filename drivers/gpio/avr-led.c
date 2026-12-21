@@ -1,5 +1,5 @@
 /*
- * Slyvixen - AVR activity LED (the board's pin, from the generated config:
+ * MimiBoot-Mu - AVR activity LED (the board's pin, from the generated config:
  * SLY_MICRO_LED_PORT_<B|C|D>, SLY_MICRO_LED_BIT). Without CONFIG_LED, or on a
  * board without one, these do nothing.
  */

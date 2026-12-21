@@ -5,7 +5,7 @@
 set -e
 cd "$(dirname "$0")/.."
 CC=${CC:-gcc}
-OUT=${OUT:-tests/slyvixen_tests}
+OUT=${OUT:-tests/mimiboot_tests}
 PYTHON=${PYTHON:-python3}
 $PYTHON tests/gen_signed.py > tests/gen_signed.h
 KERNEL=$($PYTHON tools/mu/kbuild.py boot KERNEL_FULL --format make)

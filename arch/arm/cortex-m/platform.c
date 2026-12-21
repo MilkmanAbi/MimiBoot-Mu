@@ -1,5 +1,5 @@
 /*
- * Slyvixen - bare-metal Cortex-M port of the full kernel (STM32, nRF, SAMD)
+ * MimiBoot-Mu - bare-metal Cortex-M port of the full kernel (STM32, nRF, SAMD)
  *
  * Console: a UART (115200 8N1 by default). Normal boots are silent; the menu
  * opens when the board's button is held, when any key arrives on the UART in
@@ -96,7 +96,7 @@ static const sly_keyring_t revoke_ring = { SLY_REVOKE_KEY_COUNT, revoke_trusted 
 #define REVOKE_RING NULL
 #endif
 #if CONFIG_BOOT_RECORD && !defined(SLY_CM_CLIENT) && !defined(SLY_CM_STAGE0)
-// Measured boot: the bootloader's own image, from the linker script's bounds (= slyvixen.bin)
+// Measured boot: the bootloader's own image, from the linker script's bounds (= mimiboot.bin)
 extern const uint8_t _mb_image_start[], _mb_image_end[];
 static int loader_hash(uint8_t out[32]) {
     sly_sha256_t s;
@@ -273,7 +273,7 @@ static int f_read(uint32_t off, void* buf, size_t n) {
 }
 /* Never the bootloader itself: the boot region (stage 0 and the store, in a
  * two-stage build), the stage 1 that is running, and from an app, either
- * stage-1 copy (stage 1 is updated through Slyvixen's own console only).
+ * stage-1 copy (stage 1 is updated through MimiBoot-Mu's own console only).
  * Stage 0 writes nothing but the store. */
 #ifndef SLY_CM_STAGE0
 static bool own_flash(uint32_t off, size_t n) {

@@ -1,5 +1,5 @@
 /*
- * Slyvixen - SHA-512 (FIPS 180-4) and Ed25519 signature verification (RFC 8032)
+ * MimiBoot-Mu - SHA-512 (FIPS 180-4) and Ed25519 signature verification (RFC 8032)
  *
  * Verification only: signing happens on the PC (tools/mbtool.py). The field
  * arithmetic follows TweetNaCl (public domain): 16 limbs of 16 bits in

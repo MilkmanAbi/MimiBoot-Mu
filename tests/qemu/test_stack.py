@@ -46,13 +46,13 @@ def run(work: Path, board: str, opts: dict, db: Db) -> tuple[int, int, int]:
     out = work / (board + "".join(sorted(opts)))
     info = mubuild.build(cfg, out, log=lambda *a: None)
     lay = json.loads((out / "layout.json").read_text())
-    syms = {p[2]: int(p[0], 16) for p in (ln.split() for ln in q.run([mubuild._tool(q.GCC, "nm"), out / "slyvixen.elf"])
+    syms = {p[2]: int(p[0], 16) for p in (ln.split() for ln in q.run([mubuild._tool(q.GCC, "nm"), out / "mimiboot.elf"])
                                           .splitlines()) if len(p) == 3}
     a = next(s for s in lay["slots"] if s["name"] == "a")
     elf = q.build_app(work, "app", a["link_native"], q.MACHINES[board][1], 8)
     img = work / "app.mimg"
     q.mbtool("pack", elf, "-o", img, "--target", lay["target"], *(["--key", work / "key.key"] if signed else []))
-    flash = q.flash_image(work, out.name, lay["flash_size"], out / "slyvixen.bin", a["offset"], img.read_bytes())
+    flash = q.flash_image(work, out.name, lay["flash_size"], out / "mimiboot.bin", a["offset"], img.read_bytes())
     port = random.randint(20000, 40000)
     p = subprocess.Popen(["qemu-system-arm", "-M", board, "-display", "none", "-serial", "stdio", "-monitor",
                           f"tcp:127.0.0.1:{port},server,nowait", "-kernel", str(flash)],

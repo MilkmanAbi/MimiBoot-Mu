@@ -1,7 +1,7 @@
 /*
- * Slyvixen - the micro kernel's internal interfaces
+ * MimiBoot-Mu - the micro kernel's internal interfaces
  *
- * The micro kernel is the smallest Slyvixen build: the boot decision, an app
+ * The micro kernel is the smallest MimiBoot-Mu build: the boot decision, an app
  * check, uploads and the app record, for parts whose boot region is a few KB
  * (megaAVR today). Its pieces live where the rest of the tree keeps them:
  *

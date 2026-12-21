@@ -1,5 +1,5 @@
 /*
- * Slyvixen - STM32 internal flash, three controller families
+ * MimiBoot-Mu - STM32 internal flash, three controller families
  *
  *   F0F1    F0, F1, F3: pages, half-word programming; a half-word that isn't
  *           blank can only be written to 0x0000

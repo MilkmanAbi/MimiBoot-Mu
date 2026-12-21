@@ -1,5 +1,5 @@
 /*
- * Slyvixen: the part of a SAM D device header that TinyUSB's dcd_samd.c
+ * MimiBoot-Mu: the part of a SAM D device header that TinyUSB's dcd_samd.c
  * uses, and nothing else: the register types, the IRQ numbers, the core
  * configuration for CMSIS, the USB peripheral and the NVM fuse row that holds
  * the USB pad calibration. Values from Microchip's samd21g18a.h /

@@ -1,5 +1,5 @@
 /*
- * Slyvixen host tests: the portable core against a simulated NOR flash.
+ * MimiBoot-Mu host tests: the portable core against a simulated NOR flash.
  *
  *   crypto       CRC-32, SHA-256, SHA-512, Ed25519 (test_crypto.c)
  *   boot flows   first install, trial + confirm, rollback of an unconfirmed
@@ -559,7 +559,7 @@ static void test_requests(void) {
     sly_client_request(SLY_REQ_MENU, 0);
     sim.console = true;
     sim_input("c\rexit\r", 7);
-    CHECK(boot() == SLY_SLOT_B && strstr(sim.out, "Slyvixen"), "menu request shows the menu; exit boots");
+    CHECK(boot() == SLY_SLOT_B && strstr(sim.out, "MimiBoot-Mu"), "menu request shows the menu; exit boots");
     sim.button = true;
     sim_input("1", 1);
     CHECK(boot() == SLY_SLOT_B && strstr(sim.out, "booting b"), "key -> menu -> 1 (os entry: active B)");
@@ -573,7 +573,7 @@ static void test_requests(void) {
 }
 
 static void test_flash_mode(void) {
-    printf("flash mode: the OS asks, Slyvixen waits for the host\n");
+    printf("flash mode: the OS asks, MimiBoot-Mu waits for the host\n");
     good_a();
     sim.self_slot = SLY_SLOT_A;
     sly_client_init(&sim_port);
@@ -649,7 +649,7 @@ static void test_log_wear(void) {
 // ---------------------------------------------------------------------------
 
 static const char* sample_cfg =
-    "# Slyvixen config\n"
+    "# MimiBoot-Mu config\n"
     "timeout 3\n"
     "default arm\n"
     "entry arm\n"
@@ -767,7 +767,7 @@ static void test_handoff(void) {
     sly_handoff_t* ho = ram_handoff();
     CHECK(ho->magic == SLY_HANDOFF_MAGIC && ho->image_id == sly_image_id(&h), "handoff written for this image");
     CHECK(!strcmp(ho->args, "console=usb level=3") && !strcmp(ho->entry_name, "os") && !strcmp(ho->slot_name, "a"), "args/entry/slot");
-    CHECK(ho->kind == SLY_KIND_TRIAL && ho->loader_version == SLYVIXEN_VERSION_NUM, "kind trial, loader version");
+    CHECK(ho->kind == SLY_KIND_TRIAL && ho->loader_version == MIMIBOOT_VERSION_NUM, "kind trial, loader version");
     sim.self_slot = SLY_SLOT_A;
     sly_client_init(&sim_port);
     sly_client_set_handoff(ho);
@@ -1687,7 +1687,7 @@ static void test_power_cuts(void) {
     CHECK(bad == 0, "%d log cut points lost state", bad);
 }
 
-// slyvixen_tests --image file.mimg: put a host-packed image into slot A and boot it
+// mimiboot_tests --image file.mimg: put a host-packed image into slot A and boot it
 static int boot_file(const char* path) {
     FILE* f = fopen(path, "rb");
     if (!f) { perror(path); return 2; }
@@ -2058,7 +2058,7 @@ static void test_smp(void) {
     for (const char* s = sim.out; (s = strstr(s, "\033[2J")) != NULL; s++) clears++;
     CHECK(clears == 1, "the menu drew once: SMP traffic doesn't redraw it (%d)", clears);
 
-    printf("SMP: upload a Slyvixen image in odd-sized chunks, with a resync, then boot and confirm it\n");
+    printf("SMP: upload a MimiBoot image in odd-sized chunks, with a resync, then boot and confirm it\n");
     good_a();
     SMP_ADD(smp_upload);
     smp_run();
@@ -2476,7 +2476,7 @@ static void test_os_hooks(void) {
     CHECK((ho->hflags & SLY_HO_TRIAL) && ho->trial_ms == CONFIG_TRIAL_MS && ho->tries_left > 0, "a trial boot says so");
     app_start(SLY_SLOT_A);
     sly_client_loader_t li;
-    CHECK(sly_client_loader_info(&li) == SLY_OK && li.handoff_version == 2 && li.version == SLYVIXEN_VERSION_NUM,
+    CHECK(sly_client_loader_info(&li) == SLY_OK && li.handoff_version == 2 && li.version == MIMIBOOT_VERSION_NUM,
           "loader_info from the handoff");
     CHECK(sly_client_transport() == SLY_VIA_MAILBOX, "requests can go through RAM");
     sly_client_confirm();
@@ -2512,7 +2512,7 @@ static void test_os_hooks(void) {
     CHECK(app_reset(reboot_fn, &rb) == SIM_REBOOT, "the app resets");
     sim.console = true;
     sim_input("c\rlast\rexit\r", 12);
-    CHECK(boot() == SLY_SLOT_A && strstr(sim.out, "Slyvixen"), "the menu came up; exit boots A");
+    CHECK(boot() == SLY_SLOT_A && strstr(sim.out, "MimiBoot-Mu"), "the menu came up; exit boots A");
     CHECK(strstr(sim.out, "last run ended: reboot (the OS said so)") && strstr(sim.out, "menu please"), "the console's 'last'");
     sim.console = false;
     CHECK(writes() == w, "and nothing was written to flash (%u writes)", (unsigned)(writes() - w));
@@ -2555,7 +2555,7 @@ static void test_os_hooks(void) {
     sim_input("c\rexit\r", 7);
     boot();
     sim.console = false;
-    CHECK(strstr(sim.out, "Slyvixen") != NULL, "a bad request (the log's own check refuses it): stops in the menu");
+    CHECK(strstr(sim.out, "MimiBoot-Mu") != NULL, "a bad request (the log's own check refuses it): stops in the menu");
 
     printf("OS hooks: a request in flash comes before one in RAM\n");
     app_start(SLY_SLOT_A);
@@ -2703,7 +2703,7 @@ static void test_os_hooks(void) {
         app_reset(panic_fn, "panic, then the menu");
         sim.console = true;
         sim_input("c\rexit\r", 7);
-        CHECK(boot() == SLY_SLOT_A && strstr(sim.out, "Slyvixen"), "the menu, then exit: A");
+        CHECK(boot() == SLY_SLOT_A && strstr(sim.out, "MimiBoot-Mu"), "the menu, then exit: A");
         sim.console = false;
         CHECK(log_now().strikes == 1, "one strike, not one per decision (%u)", (unsigned)log_now().strikes);
         sim.reset_cause = SLY_RESET_WATCHDOG;                        // the same through the watchdog: the menu by key
@@ -3210,7 +3210,7 @@ static void test_run_slot_rules(void) {
 int main(int argc, char** argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc == 3 && !strcmp(argv[1], "--image")) return boot_file(argv[2]);
-    printf("Slyvixen %s host tests\n", SLYVIXEN_VERSION);
+    printf("MimiBoot-Mu %s host tests\n", MIMIBOOT_VERSION);
     test_hashes();
     test_crypto();
     test_empty();

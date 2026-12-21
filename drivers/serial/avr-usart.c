@@ -1,5 +1,5 @@
 /*
- * Slyvixen - AVR USART0, polled (the upload UART of the micro kernel)
+ * MimiBoot-Mu - AVR USART0, polled (the upload UART of the micro kernel)
  */
 #include <avr/io.h>
 #include "sly/micro.h"

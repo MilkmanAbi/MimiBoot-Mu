@@ -1,4 +1,4 @@
-/* Slyvixen on QEMU riscv32 virt: code in flash bank 0, RAM at the top of DRAM */
+/* MimiBoot-Mu on QEMU riscv32 virt: code in flash bank 0, RAM at the top of DRAM */
 MEMORY {
   FLASH (rx)  : ORIGIN = 0x20000000, LENGTH = 256K
   RAM   (rwx) : ORIGIN = 0x87F00000, LENGTH = 1M
@@ -30,6 +30,6 @@ SECTIONS {
     _ebss = .;
   } > RAM
   _estack = ORIGIN(RAM) + LENGTH(RAM);
-  ASSERT(_ebss + 0x4000 <= _estack, "Slyvixen: no room for a 16 KB stack")
+  ASSERT(_ebss + 0x4000 <= _estack, "MimiBoot-Mu: no room for a 16 KB stack")
   /DISCARD/ : { *(.note .note.* .comment .riscv.attributes) }
 }

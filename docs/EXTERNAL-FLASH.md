@@ -61,7 +61,7 @@ same pins, so don't use the chip through another driver at the same moment.
 
 ## Limits
 
-- Slyvixen images only (`mbtool pack`), not Zephyr / MCUboot or raw ones. Not
+- MimiBoot images only (`mbtool pack`), not Zephyr / MCUboot or raw ones. Not
   together with `TWO_STAGE`.
 - Anyone with a probe can read the external chip, and images are stored
   decrypted, so encrypted updates protect only the way to the board.

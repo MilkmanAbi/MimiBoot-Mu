@@ -1,5 +1,5 @@
 /*
- * Slyvixen - Nordic nRF51 / nRF52 peripherals the bootloader needs:
+ * MimiBoot-Mu - Nordic nRF51 / nRF52 peripherals the bootloader needs:
  * reset cause, HF crystal, TIMER0 for time, GPIO, the console UART, watchdog.
  *
  * Clock: the CPU stays on its reset clock. The UART is clocked from HFCLK, so

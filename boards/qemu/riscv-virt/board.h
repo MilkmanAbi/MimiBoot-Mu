@@ -1,5 +1,5 @@
 /*
- * Slyvixen board: QEMU riscv32 "virt" (qemu-system-riscv32 -M virt -bios none)
+ * MimiBoot-Mu board: QEMU riscv32 "virt" (qemu-system-riscv32 -M virt -bios none)
  *
  * The bootloader runs in place from parallel flash bank 0 (0x20000000); the
  * layout (boot log, config, slots) lives on bank 1 (0x22000000), a different

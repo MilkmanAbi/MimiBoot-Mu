@@ -1,5 +1,5 @@
 /*
- * Slyvixen - bare-metal Cortex-M port: what a chip vendor provides
+ * MimiBoot-Mu - bare-metal Cortex-M port: what a chip vendor provides
  *
  * arch/arm/cortex-m/platform.c is the full kernel's port for any Cortex-M MCU (startup,
  * vector table, starting images, console glue, the app-side client). The

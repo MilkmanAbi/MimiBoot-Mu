@@ -1,5 +1,5 @@
 /*
- * Slyvixen - an SPI NOR flash chip (drivers/flash/spi-nor.c) on an SPI bus
+ * MimiBoot-Mu - an SPI NOR flash chip (drivers/flash/spi-nor.c) on an SPI bus
  *
  *     static const sly_spi_nor_t chip = { &sly_gpio_spi, 2u << 20 };
  *     static const sly_flash_t spi_flash = SLY_SPI_NOR("spi", &chip);

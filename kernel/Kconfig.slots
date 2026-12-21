@@ -47,7 +47,7 @@ config RUN_SLOT
 	  image boots (not on every boot). A power cut while copying is harmless:
 	  the slot still has the image, and the next boot copies it again.
 
-	  Slyvixen images only (not Zephyr / MCUboot or raw ones).
+	  MimiBoot images only (not Zephyr / MCUboot or raw ones).
 
 config EXT_FLASH
 	bool "Slots on an external SPI flash chip"
@@ -109,7 +109,7 @@ config AB_TRIAL
 	  doesn't, the bootloader goes back to the previous good image.
 
 	  Off: new images are trusted once their checks pass (right for stock
-	  Zephyr, FreeRTOS, Arduino firmware that knows nothing about Slyvixen).
+	  Zephyr, FreeRTOS, Arduino firmware that knows nothing about MimiBoot-Mu).
 
 	  Off by default on bare-metal MCUs. The console's 'confirm' command
 	  confirms by hand.

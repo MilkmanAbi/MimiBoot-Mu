@@ -1,17 +1,17 @@
 # Booting Zephyr and FreeRTOS firmware
 
-Slyvixen boots what those projects already produce, on STM32, nRF and SAM D.
+MimiBoot-Mu boots what those projects already produce, on STM32, nRF and SAM D.
 Status: both paths ran in QEMU on an STM32F405 build (see HARDWARE-STATUS.md);
 neither has run on a board, and no real Zephyr application has been built here.
 
 ## Zephyr (MCUboot image format)
 
 Enable **Zephyr / MCUboot images** (`IMG_MCUBOOT=y`). For apps that don't confirm
-themselves at all (neither MCUboot's way nor Slyvixen's, see below), also turn off
+themselves at all (neither MCUboot's way nor MimiBoot-Mu's, see below), also turn off
 **Updates must confirm** (`AB_TRIAL=n`).
 
-1. Build Slyvixen. `build/<board>/zephyr-partitions.overlay` puts Zephyr's
-   `boot_partition`/`slot0_partition` where Slyvixen's bootloader and slot A are.
+1. Build MimiBoot-Mu. `build/<board>/zephyr-partitions.overlay` puts Zephyr's
+   `boot_partition`/`slot0_partition` where MimiBoot-Mu's bootloader and slot A are.
 2. Build the app for MCUboot:
 
    ```
@@ -25,9 +25,9 @@ themselves at all (neither MCUboot's way nor Slyvixen's, see below), also turn o
 
    The overlay replaces the board's whole partition table. If the board file points
    something else at a partition label (`storage_partition` for settings, say), add
-   that partition back outside Slyvixen's log/config range (the overlay's comment
+   that partition back outside MimiBoot-Mu's log/config range (the overlay's comment
    gives the range).
-3. Sign. With signature checks, use an Ed25519 key and give Slyvixen its public half:
+3. Sign. With signature checks, use an Ed25519 key and give MimiBoot-Mu its public half:
 
    ```
    imgtool keygen -k key.pem -t ed25519
@@ -45,7 +45,7 @@ themselves at all (neither MCUboot's way nor Slyvixen's, see below), also turn o
 
 4. Flash `app.signed.bin` at slot A's address.
 
-What Slyvixen checks: the image header, the SHA-256 TLV over header + image +
+What MimiBoot-Mu checks: the image header, the SHA-256 TLV over header + image +
 protected TLVs (every boot), the ED25519 TLV (imgtool's default mode signs the
 digest), the security counter TLV for anti-rollback. Refused: encrypted images and
 "pure" signatures. ECDSA P-256 signatures (imgtool `-t ecdsa-p256`, the ECDSA_SIG
@@ -55,7 +55,7 @@ counts as unsigned, so it boots only while signatures are optional.
 
 ### Confirming from Zephyr
 
-Slyvixen runs each image from the slot it was written to, which is what MCUboot
+MimiBoot-Mu runs each image from the slot it was written to, which is what MCUboot
 calls direct-xip. A Zephyr app built that way confirms itself the MCUboot way:
 
 ```
@@ -64,19 +64,19 @@ if (!boot_is_img_confirmed()) boot_write_img_confirmed();
 ```
 
 That sets `image_ok` in the image trailer at the end of the app's slot, and
-Slyvixen reads it: an image on trial whose trailer says `image_ok` is confirmed
+MimiBoot-Mu reads it: an image on trial whose trailer says `image_ok` is confirmed
 exactly as if it had called `sly_client_confirm()` (it becomes the active image and
 its security counter raises the rollback floor). An image signed with
 `imgtool sign --confirm` is confirmed from its first boot. Both magic layouts are
 understood (the default `BOOT_MAX_ALIGN` of 8, and the `{align, 14-byte}` form).
 
 For this the image needs a trailer: sign with `--pad` (and `--slot-size`), which
-imgtool needs anyway for `--confirm`. When Slyvixen itself installs an image into a
+imgtool needs anyway for `--confirm`. When MimiBoot-Mu itself installs an image into a
 slot, it erases the slot's last sector too, so an old image's trailer can't confirm
 the new one.
 
 Uploads: mcumgr, smpmgr and the other SMP clients work when the bootloader is built
-with SMP (`mu set SMP=y`), as do mbtool and the app writing a slot with Slyvixen's
+with SMP (`mu set SMP=y`), as do mbtool and the app writing a slot with MimiBoot-Mu's
 client library. Not supported yet: MCUboot's swap modes (images move between slots).
 
 ## FreeRTOS, bare metal, Arduino-STM32
@@ -84,7 +84,7 @@ client library. Not supported yet: MCUboot's swap modes (images move between slo
 Two options:
 
 - **Raw firmware** (`IMG_RAW=y`): link the firmware at a slot address and flash
-  the plain `.bin` there. Slyvixen checks the initial stack pointer and reset
+  the plain `.bin` there. MimiBoot-Mu checks the initial stack pointer and reset
   vector look sane and starts it. There is no integrity check.
 - **Wrapped**: link at slot + 0x1000 and `python tools/mbtool.py pack fw.elf --target <chip>`.
   You get SHA-256, optional signatures, versions and the handoff.

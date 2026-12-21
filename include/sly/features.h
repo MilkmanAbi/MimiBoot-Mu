@@ -1,5 +1,5 @@
 /*
- * Slyvixen - compile-time feature switches for the full kernel
+ * MimiBoot-Mu - compile-time feature switches for the full kernel
  *
  * muconfigurator.py writes a config header (sly_config.h) and passes it with
  * -DSLY_CONFIG_HEADER="path". Every switch defaults to on, so a build without
@@ -81,7 +81,7 @@
 
 /* ---- image formats a slot may hold ------------------------------------------ */
 #ifndef CONFIG_IMG_NATIVE
-#define CONFIG_IMG_NATIVE      1   /* Slyvixen "MIMG" header (mbtool pack) */
+#define CONFIG_IMG_NATIVE      1   /* MimiBoot-Mu "MIMG" header (mbtool pack) */
 #endif
 #ifndef CONFIG_IMG_MCUBOOT
 #define CONFIG_IMG_MCUBOOT     0   /* MCUboot images (Zephyr CONFIG_BOOTLOADER_MCUBOOT, imgtool sign) */
@@ -94,7 +94,7 @@
  *   0 every boot: SHA-256 of the payload (and the signature) on every start
  *   1 once:       hash an image the first time it boots; later boots trust the log's
  *                 "hash checked" flag for that image (header CRC still checked)
- *   2 never:      header checks only (uploads through Slyvixen are still hashed before their
+ *   2 never:      header checks only (uploads through MimiBoot-Mu are still hashed before their
  *                 header is written; images written with a debugger are never checked) */
 #ifndef CONFIG_BOOT_VERIFY
 #define CONFIG_BOOT_VERIFY          0
@@ -216,10 +216,10 @@
 #error "CONFIG_SMP needs CONFIG_RECV (its uploads write slots the same way) and the console"
 #endif
 #if CONFIG_TWO_STAGE && !CONFIG_IMG_NATIVE
-#error "CONFIG_TWO_STAGE needs CONFIG_IMG_NATIVE: stage-1 copies are Slyvixen images"
+#error "CONFIG_TWO_STAGE needs CONFIG_IMG_NATIVE: stage-1 copies are MimiBoot images"
 #endif
 #if CONFIG_RUN_SLOT && (!CONFIG_IMG_NATIVE || CONFIG_IMG_MCUBOOT || CONFIG_IMG_RAW)
-#error "CONFIG_RUN_SLOT takes Slyvixen images only (CONFIG_IMG_NATIVE, not _MCUBOOT or _RAW)"
+#error "CONFIG_RUN_SLOT takes MimiBoot images only (CONFIG_IMG_NATIVE, not _MCUBOOT or _RAW)"
 #endif
 #if CONFIG_EXT_FLASH && !CONFIG_RUN_SLOT
 #error "CONFIG_EXT_FLASH needs CONFIG_RUN_SLOT: the CPU can't run images from an SPI flash"

@@ -17,7 +17,7 @@ from .model import Config, parse_size
 
 FLASH_TYPES = set("TtRrDdVvWw")
 RAM_TYPES = set("DdBbVv")
-ELF_NAMES = ["slyvixen.elf", "slyvixen-micro.elf", "stage1-s1a.elf"]
+ELF_NAMES = ["mimiboot.elf", "mimiboot-micro.elf", "stage1-s1a.elf"]
 
 
 def _nm(gcc: str) -> str:

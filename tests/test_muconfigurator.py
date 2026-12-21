@@ -584,11 +584,11 @@ def usb_descriptors(out: Path) -> list[str]:
     from mu import build as mubuild
     nm = mubuild._tool(mubuild.arm_gcc(), "nm")
     syms = {}
-    for line in subprocess.run([nm, "-S", str(out / "slyvixen.elf")], capture_output=True, text=True).stdout.splitlines():
+    for line in subprocess.run([nm, "-S", str(out / "mimiboot.elf")], capture_output=True, text=True).stdout.splitlines():
         parts = line.split()
         if len(parts) == 4:
             syms[parts[3]] = (int(parts[0], 16), int(parts[1], 16))
-    image = (out / "slyvixen.bin").read_bytes()
+    image = (out / "mimiboot.bin").read_bytes()
     bad = []
     if "dev_desc" not in syms or "cfg_desc" not in syms:
         return ["descriptors not found in the binary"]
@@ -700,7 +700,7 @@ def _build_ext(job) -> tuple[str, bool]:
         gcc = mubuild.arm_gcc()
         r = subprocess.run([gcc, f"-mcpu={cfg.t.get('cpu')}", "-mthumb", "-Os", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
                             "-ffreestanding", "-DSLY_CM_CLIENT", *(["-fno-delete-null-pointer-checks"] if gen.flash_base(cfg) == 0 else []),
-                            f'-DSLY_CONFIG_HEADER="{(dest / "slyvixen_config.h").as_posix()}"', "-I.", "-Iinclude", "-nostartfiles",
+                            f'-DSLY_CONFIG_HEADER="{(dest / "mimiboot_config.h").as_posix()}"', "-I.", "-Iinclude", "-nostartfiles",
                             "--specs=nosys.specs", "-Wl,--gc-sections,-e,sly_client_init", *gen.client_sources(cfg), "-o", str(dest / "client.elf")],
                            cwd=ROOT, capture_output=True, text=True)
         if r.returncode:

@@ -1,5 +1,5 @@
 /*
- * Slyvixen - 16550-compatible UART as the console (polled)
+ * MimiBoot-Mu - 16550-compatible UART as the console (polled)
  *
  * Byte-wide registers at SLY_NS16550_BASE, SLY_NS16550_SHIFT apart (0 on QEMU
  * virt, 2 on many SoCs), clocked at SLY_NS16550_CLOCK. Exports a console class:

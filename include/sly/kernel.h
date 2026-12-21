@@ -1,5 +1,5 @@
 /*
- * Slyvixen - the kernel's API
+ * MimiBoot-Mu - the kernel's API
  */
 #ifndef SLYVIXEN_H
 #define SLYVIXEN_H
@@ -8,9 +8,9 @@
 #include "slyvixen/bootlog.h"
 #include "slyvixen/record.h"
 
-#define SLYVIXEN_VERSION        "4.0.0"
-#define SLYVIXEN_NAME           "Slyvixen"
-#define SLYVIXEN_VERSION_NUM    SLY_VERSION(4, 0, 0)  /* (MimiBoot-Mu, which it follows, ended at 3.0.0) */
+#define MIMIBOOT_VERSION        "4.0.0"
+#define MIMIBOOT_NAME           "MimiBoot-Mu"
+#define MIMIBOOT_VERSION_NUM    SLY_VERSION(4, 0, 0)
 
 /* CONFIG_TRIES, CONFIG_TRIAL_MS, SLY_STRIKES_MAX: include/sly/features.h (configurable) */
 #define SLY_FLASH_WAIT_MS        60000   /* flash mode: how long to wait for a host to show up */
@@ -58,7 +58,7 @@ typedef struct { uint16_t len; uint8_t buf[CONFIG_LMS ? SLY_LMS_SIG_MAX : 1]; } 
 extern sly_upload_sig_t sly_upload_sig;
 
 /* ---- encrypted images (CONFIG_ENCRYPTED_IMAGES, crypto/enc.c) ----------------------------
- * MCUboot's scheme, so imgtool and Slyvixen agree: the payload is AES-CTR
+ * MCUboot's scheme, so imgtool and MimiBoot-Mu agree: the payload is AES-CTR
  * (128 or 256) under a random key, counter block = 12 zero bytes + the
  * big-endian block number from the payload start. The key travels in an
  * ECIES-X25519 envelope (MCUboot TLV 0x33): ephemeral public key (32) ||
