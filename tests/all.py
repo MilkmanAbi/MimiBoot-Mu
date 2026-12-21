@@ -39,7 +39,7 @@ SUITES = {
     "mu": ("the Kconfig and Kbuild trees, every mu command", ["tests/test_mu.py"], [ARM, AVR], False),
     "boards": ("every board builds and fits", ["tests/test_muconfigurator.py", "--build-all"], [ARM, AVR, RV], False),
     "variants": ("the boards with two stages, SMP, LMS", ["tests/test_muconfigurator.py", "--build-variants"], [ARM], False),
-    "pico": ("every Raspberry Pi board, with the Pico SDK", ["tests/test_pico.py"], [ARM], False),
+    "pico": ("every Raspberry Pi board, with the Pico SDK", ["tests/test_pico.py"], [ARM, "cmake", "ninja"], False),
     "riscv": ("the RISC-V board in QEMU", ["tests/qemu/test_riscv.py"], [RV, "qemu-system-riscv32"], False),
     "stack": ("how deep the stack gets, against its budget", ["tests/qemu/test_stack.py"], [ARM, "qemu-system-arm"], False),
     "avr": ("the micro kernel in simavr, uploads with avrdude", ["tests/avr/test_avr.py"], [AVR, "avrdude"], False),

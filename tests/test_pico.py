@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Build every board that goes through the Pico SDK (RP2040, RP2350), as `mu build` does.
+"""Build every board that goes through the Pico SDK (RP2040, RP2350), as `mu build` does,
+and the client library example.
 
 Needs PICO_SDK_PATH (SDK 2.x, with its submodules) and arm-none-eabi-gcc; the
 RP2350 boards also RISCV_TOOLCHAIN and PICOTOOL. Raspberry Pi's prebuilt ones:
@@ -8,6 +9,8 @@ skipped; without the SDK there is nothing to do and the exit code is 77.
 """
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -43,6 +46,23 @@ def main() -> int:
             except build.BuildError as e:
                 print(f"  {name:20} FAILED: {e}")
                 failed += 1
+    # an app with the client library, for each chip
+    for plat in ("rp2040", "rp2350-arm-s"):
+        with tempfile.TemporaryDirectory(prefix="sly-pico-") as td:
+            env = {**os.environ, "PICO_SDK_PATH": build.pico_sdk()}
+            arm = build.arm_gcc()
+            if arm:
+                env["PICO_TOOLCHAIN_PATH"] = str(Path(arm).parent.parent)
+            pt = build.picotool()
+            r = subprocess.run(["cmake", "-S", ROOT / "examples/rp-client", "-B", td, "-G", "Ninja", f"-DPICO_PLATFORM={plat}",
+                                f"-DPICO_BOARD={'pico' if plat == 'rp2040' else 'pico2'}",
+                                *([f"-Dpicotool_DIR={Path(pt).parent}"] if pt else [])], env=env, capture_output=True, text=True)
+            if not r.returncode:
+                r = subprocess.run(["cmake", "--build", td], env=env, capture_output=True, text=True)
+            ok = not r.returncode and (Path(td) / "rp_client.elf").exists()
+            print(f"  {'rp-client, ' + plat:20} {'builds' if ok else 'FAILED:' + chr(10) + (r.stdout + r.stderr)[-1500:]}")
+            built += ok
+            failed += not ok
     print(f"pico: {built} built, {skipped} skipped, {failed} failed")
     return 1 if failed else 0
 

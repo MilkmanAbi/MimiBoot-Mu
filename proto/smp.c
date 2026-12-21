@@ -580,8 +580,10 @@ static int image_state(const sly_platform_t* p, sly_bcl_t* log, const req_t* q, 
         sly_slot_rec_t* s = &r.slot[i];
         // "test" of an image already confirmed changes nothing (as in MCUboot): it isn't put on trial
         if (!q->confirm && s->state == SLY_ST_GOOD && s->image_id == sly_image_id(&in.hdr)) return 0;
-        // confirmed, it is what the board falls back to and moves the rollback floor: check it first
-        if (q->confirm && (sly_image_check_sig(p, &in) != SLY_OK || sly_image_verify(p, i, &in) != SLY_OK)) {
+        // confirmed, it is what the board falls back to: not a damaged one. (Its signature was checked when it
+        // was uploaded and is again when it boots. Here it would be 13 s at 8 MHz, longer than clients wait;
+        // so the rollback floor moves at that boot too, not now.)
+        if (q->confirm && sly_image_verify(p, i, &in) != SLY_OK) {
             *mgmt = E_BADSTATE;
             return IE_INVALID_HASH;
         }
@@ -590,10 +592,7 @@ static int image_state(const sly_platform_t* p, sly_bcl_t* log, const req_t* q, 
         if (q->confirm) {
             s->state = SLY_ST_GOOD;
             s->tries_left = 0;
-            if (sly_slot_role(p, i) == SLY_ROLE_AB) {
-                r.active = (uint8_t)i;
-                if (in.hdr.security_version > r.min_security) r.min_security = in.hdr.security_version;
-            }
+            if (sly_slot_role(p, i) == SLY_ROLE_AB) r.active = (uint8_t)i;
         } else {
             s->state = SLY_ST_NEW;
             s->tries_left = CONFIG_TRIES;

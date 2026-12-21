@@ -111,7 +111,9 @@ them ran on a board yet.
 
 13. **FIXED: Confirming didn't check, and testing un-confirmed**
     `confirm` on the console and over SMP marked any image GOOD and raised the
-    floor unseen; both now verify hash and signature first. SMP `image test`
+    floor unseen. The console verifies hash and signature first now; SMP the
+    hash, and leaves the floor to the next boot's checks (a signature check can
+    take longer than mcumgr waits). SMP `image test`
     on the running, confirmed image put it back on trial, so a reset too many
     rolled it back; it changes nothing now, as in MCUboot.
 
