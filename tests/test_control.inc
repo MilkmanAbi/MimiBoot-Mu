@@ -7,7 +7,7 @@ static int test_prepare(sly_topology_t t){prepared=t;return SLY_OK;}
 static sly_control_request_t request(unsigned action){sly_control_request_t q={0};q.version=1;q.size=sizeof q;q.action=action;return q;}
 static void submit_reboot(void*v){sly_control_reboot(&sim_port,v);}
 static void test_control_ext(void){
- printf("Komorebi: GRUB grammar, OS control, stable IDs, CPU pairs, fault injection\n");
+ printf("control: GRUB grammar, OS control, stable IDs, CPU pairs, fault injection\n");
  sim_reset();sim_port.arch=SLY_ARCH_ARM;sim_boot.capabilities=test_caps;sim_boot.prepare_topology=test_prepare;
  ctl_test_caps=SLY_CAP_CONTROL|SLY_CAP_CONFIG|SLY_CAP_ARM|SLY_CAP_RAM|SLY_CAP_XIP;
  const char*cfg="set default=mainos\nset timeout=5\nmenuentry mainos \"Main OS\" {\n slot ab\n topology arm arm\n args init=/sbin/init\n}\nmenuentry rescue \"Recovery\" {\n slot g\n}\n";
@@ -49,14 +49,14 @@ static void test_control_ext(void){
  CHECK(sly_control_submit(&sim_port,&q)==SLY_OK&&sim_power_on()==SIM_REBOOT&&sim.arch==SLY_ARCH_RISCV,"mixed primary change performs loader handover");
  CHECK(log_now().request==SLY_REQ_CONTROL&&!strcmp(log_now().args,"mixed=yes"),"handover retains extended request");
  CHECK(boot()==3&&prepared.core0==SLY_ARCH_RISCV&&prepared.core1==SLY_ARCH_ARM,"other loader half applies exact mixed pair");
- // New API negotiation: an old/absent handoff must not write a Komorebi command.
+ // New API negotiation: an old/absent handoff must not write a v2 command.
  sly_client_init(&sim_port);ops=sim.ops;q=request(SLY_CONTROL_MENU);CHECK(sly_client_control(&q,false)==SLY_E_UNSUPP&&sim.ops==ops,"new control refuses missing capability negotiation");
  CHECK(sly_client_set_config(cfg,strlen(cfg),err,sizeof err)==SLY_E_UNSUPP&&sly_client_set_default("rv")==SLY_E_UNSUPP&&sim.ops==ops,"config writes also require new loader negotiation");
  // A real RAM launch produces a capability-bearing handoff, allowing identity
  // adoption without physical XIP mapping and preserving existing confirmation.
  make_payload(17,6000);sly_image_hdr_t rh=make_header_ex("ram-os",SLY_VERSION(1,0,0),1,6000,0,SLY_ARCH_RISCV,SLY_LOAD_RAM,SIM_RAM_BASE,SIM_RAM_BASE+0x18000);put_image(SLY_SLOT_A,&rh);
  const char*ramcfg="entry ram\nslot ab\n";sly_config_validate_save(&sim_port,ramcfg,strlen(ramcfg),err,sizeof err);
- CHECK(boot()==SLY_SLOT_A&&sim.booted_ram,"RAM image launches with Komorebi handoff");
+ CHECK(boot()==SLY_SLOT_A&&sim.booted_ram,"RAM image launches with a v2 handoff");
  sim.self_slot=SLY_SLOT_NONE;sly_client_init(&sim_port);volatile sly_handoff_t *hh=(volatile sly_handoff_t*)(sim_ram+0x18000);sly_client_set_handoff(hh);
  CHECK(sly_client_handoff()!=NULL&&(sly_client_capabilities()&SLY_CAP_MIXED)&&sly_client_handoff()->slot==SLY_SLOT_A,"RAM identity and capability negotiation validated against boot record");
  CHECK(sly_client_confirm()==SLY_OK&&log_now().slot[SLY_SLOT_A].state==SLY_ST_GOOD,"RAM OS can confirm its own trial");

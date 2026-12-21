@@ -131,7 +131,7 @@ def _level(board: str, cfg: Config, oid: str) -> str | None:
         return "hardware"
     if oid in EMULATOR.get(board, ()):
         return "emulator"
-    if oid in HOST and cfg.t.core == "komorebi":
+    if oid in HOST and cfg.t.core == "full":
         return "host"
     return "built"
 
@@ -323,7 +323,7 @@ facts are on <a href="boards.html">Boards</a> and <a href="status.html">Test sta
         h += "<details class=\\"mx-board\\" id=\\"" + esc(bid) + "\\"" + (open[bid] || bSel.value ? " open" : "") + "><summary><strong>" + esc(b.name) +
              "</strong> " + esc(b.title) + " " + badge(b.status) + (b.status_note ? " <span class=\\"mx-count\\">(" + esc(b.status_note) + ")</span>" : "") + " <span class=\\"mx-count\\">" + hw + " of " + all + " features on hardware</span></summary>";
         h += "<div class=\\"mx-facts\\"><div><b>chip</b> " + esc(b.chip) + (b.cpu ? " (" + esc(b.cpu) + ")" : "") + "</div><div><b>memory</b> " + esc(b.memory) +
-             "</div><div><b>console</b> " + esc(b.console) + "</div><div><b>core</b> " + esc(b.core === "komorebi" ? "full" : "Lite") +
+             "</div><div><b>console</b> " + esc(b.console) + "</div><div><b>core</b> " + esc(b.core === "full" ? "full" : "micro") +
              "</div><div><b>flash writes</b> " + badge(b.flash_writes) + "</div></div>";
         if (b.never_ran) h += "<p class=\\"" + (b.family === "stm32" ? "warn-box" : "mx-never") + "\\">" + esc(b.never_ran) +
              (b.family === "stm32" ? " Keep an ST-Link on SWD while you try it." : "") + "</p>";
@@ -381,7 +381,7 @@ def copied_page(src: Path, title: str, note: str) -> str:
 
 def boards_page(db: Db) -> str:
     out = ["---", "title: Boards", "---", "", "# Boards", "",
-           "Every board MimiBoot-Mu knows about, grouped the way the board picker groups them. \"Tested\" says how far "
+           "Every board Slyvixen knows about, grouped the way the board picker groups them. \"Tested\" says how far "
            "each one has actually been run; the [feature matrix](matrix.html) goes feature by feature, and "
            "[Test status](status.html) has the details.", "",
            "> **STM32: no flash write has ever run on a real chip.** Keep an ST-Link on SWD while you try one; see "

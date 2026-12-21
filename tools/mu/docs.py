@@ -15,7 +15,7 @@ def _kb(n: int) -> str:
 
 def render(db: Db) -> str:
     sizes = {k: v for k, v in load().items() if k != "boards"}     # (per-board bases: the TUI's gauge)
-    lines = ["# MimiBoot-Mu options", "",
+    lines = ["# Slyvixen options", "",
              "Generated from the Kconfig tree by `python muconfigurator.py docs`; don't edit by hand.",
              "Set options in the TUI (`python muconfigurator.py`) or with `python muconfigurator.py set ID=value`.", ""]
     if sizes:
@@ -36,8 +36,8 @@ def render(db: Db) -> str:
         lines += [f"## {m.title}", "", m.help, ""]
         for o in opts:
             where = []
-            if o.cores != ["komorebi", "lite"]:
-                where.append(" / ".join({"komorebi": "full core", "lite": "AVR Lite"}[c] for c in o.cores))
+            if o.cores != ["full", "micro"]:
+                where.append(" / ".join({"full": "full core", "micro": "AVR micro kernel"}[c] for c in o.cores))
             if o.builds:
                 where.append("builds: " + ", ".join({"mcu": "STM32/nRF/SAMD", "pico": "RP2040/RP2350",
                                                      "avr": "AVR", "generic": "board-built"}[b] for b in o.builds))

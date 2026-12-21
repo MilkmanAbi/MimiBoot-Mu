@@ -4,7 +4,7 @@
 
 [chip.riscv-virt]
 maker = "qemu"
-core = "komorebi"
+core = "full"
 build = "generic"
 cpu = "rv32imac"
 flash = "32M"

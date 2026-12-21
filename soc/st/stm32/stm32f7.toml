@@ -5,7 +5,7 @@
 [family]
 openocd = "stm32f7x"                 # mu flash: OpenOCD target/<this>.cfg
 maker = "st"
-core = "komorebi"
+core = "full"
 build = "mcu"
 vendor = "stm32"
 cpu = "cortex-m7"

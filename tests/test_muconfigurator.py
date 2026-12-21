@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """MuConfigurator: model, dependencies, .config round trip, layouts, generated headers,
 the TUI state machine. --build-all also compiles every board's default config."""
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -32,7 +34,7 @@ def main():
         cfg = Config(db, name)
         errs = [m for lvl, m in cfg.problems() if lvl == "error"]
         check(not errs, f"{name}: default config has errors {errs}")
-        check(cfg.t.core in ("komorebi", "lite") and cfg.t.build in ("mcu", "pico", "avr", "generic"), f"{name}: core/build")
+        check(cfg.t.core in ("full", "micro") and cfg.t.build in ("mcu", "pico", "avr", "generic"), f"{name}: core/build")
 
     # every chip is reachable from a board (so --build-all compiles every chip's configuration)
     used = {b["chip"] for b in db.boards.values()}
@@ -69,7 +71,7 @@ def main():
     check(back.values == cfg.values and back.board == cfg.board, ".config round trip")
     check("# CONFIG_CONSOLE is not set" in text, "kernel-style 'is not set' lines")
 
-    # the generated header names every Komorebi switch explicitly
+    # the generated header names every switch explicitly
     hdr = "\n".join(gen.feature_macros(Config(db, "netduinoplus2")))
     for m in ("CONSOLE", "RECV", "CFG_FILE", "GRUB", "CONTROL", "SIGNATURES", "ANTI_ROLLBACK", "RAM_IMAGES", "HANDOFF",
               "CRASH_GUARD", "TRIAL_WATCHDOG", "AB_TRIAL", "IMG_NATIVE", "IMG_MCUBOOT", "IMG_RAW"):
@@ -365,13 +367,13 @@ def provision_checks(db):
     import json as _json
     from mu.provision import ProvisionError, steps
 
-    def run(board, boot_off, boot_size, features=None, core="komorebi", store=None):
+    def run(board, boot_off, boot_size, features=None, core="full", store=None):
         """store: a two-stage build's store (offset, size) at the end of the boot region"""
         d = Path(tempfile.mkdtemp(prefix="mu-prov-"))
         t = db.target(board)
         (d / "build-info.json").write_text(_json.dumps({"board": board, "core": core, "features": features or {},
                                                         "flash_region": boot_size, "two_stage": bool(store)}))
-        if core == "komorebi":
+        if core == "full":
             (d / "layout.json").write_text(_json.dumps({"flash_base": t.get("flash_base", 0x08000000),
                                                         "boot": {"offset": boot_off, "size": boot_size},
                                                         "floor": {"offset": store[0], "size": store[1]} if store else None}))
@@ -392,7 +394,7 @@ def provision_checks(db):
     check("ACL" in o and "nrfjprog --rbp ALL" in o and "BOOT_LOCK is on" in o, "provision nRF52840: ACL at run time, UICR")
     o = run("nrf52dk", 0, 48 * 1024, {"BOOT_LOCK": False})
     check("BOOT_LOCK is OFF" in o and "BPROT" in o, "provision nRF52832: says the lock is off")
-    o = run("uno", 0, 512, core="lite")
+    o = run("uno", 0, 512, core="micro")
     check("lock:w:0x2F:m" in o, "provision AVR: BLB1 lock bits")
     # two-stage: stage 0's code only (sector 0), never its store (sector 1) or the copies
     o = run("nucleo-f411re", 0, 32 * 1024, store=(16 * 1024, 16 * 1024))
@@ -529,22 +531,40 @@ def lms_checks(db, lay):
         check("#define SLY_S1_LMS_KEY_COUNT 1" in h and "#define SLY_LMS_SIG_MAX 2348" in h, "stage-1 LMS keys in the header")
 
 
-def build_all():
+def _each_board(work, jobs: list):
+    """work(job) for every job, a few at a time in processes of their own (MU_TEST_JOBS); results in order"""
+    n = int(os.environ.get("MU_TEST_JOBS") or max(1, min(4, (os.cpu_count() or 2) // 3)))
+    if n <= 1:
+        yield from map(work, jobs)
+        return
+    from concurrent.futures import ProcessPoolExecutor
+    with ProcessPoolExecutor(n) as pool:
+        yield from pool.map(work, jobs)
+
+
+def _build_board(job) -> tuple[str, bool]:
+    """one board's default configuration -> (what to print, did it fail)"""
     from mu import build as mubuild
+    name, out = job
+    try:
+        info = mubuild.build(Config(Db(), name), Path(out) / name, log=lambda *a: None)
+        return (f"  {name:20} {info['flash_used']:6} / {info['flash_region']} bytes"
+                + (f", RAM {info['ram_used']}+{info['stack']}" if "ram_used" in info else "")), False
+    except Exception as e:      # noqa: BLE001
+        return f"  {name:20} FAILED: {str(e).splitlines()[-1] if str(e) else traceback.format_exc()}", True
+
+
+def build_all():
     db = Db()
+    out = tempfile.mkdtemp(prefix="mu-buildall-")
+    # Pico SDK builds take minutes each: tests/test_pico.py
+    jobs = [(name, out) for name in db.boards if Config(db, name).t.build != "pico"]
     bad = []
-    out = Path(tempfile.mkdtemp(prefix="mu-buildall-"))
-    for name in db.boards:
-        cfg = Config(db, name)
-        if cfg.t.build == "pico":
-            continue        # Pico SDK builds take minutes each: tests/test_pico.py
-        try:
-            info = mubuild.build(cfg, out / name, log=lambda *a: None)
-            print(f"  {name:20} {info['flash_used']:6} / {info['flash_region']} bytes"
-                  + (f", RAM {info['ram_used']}+{info['stack']}" if "ram_used" in info else ""))
-        except Exception as e:      # noqa: BLE001
+    for (name, _), (line, failed) in zip(jobs, _each_board(_build_board, jobs)):
+        print(line, flush=True)
+        if failed:
             bad.append(name)
-            print(f"  {name:20} FAILED: {str(e).splitlines()[-1] if str(e) else traceback.format_exc()}")
+    shutil.rmtree(out, ignore_errors=True)
     print(f"build-all: {len(bad)} failed" + (f" ({', '.join(bad)})" if bad else ""))
     return len(bad)
 
@@ -555,11 +575,11 @@ def usb_descriptors(out: Path) -> list[str]:
     from mu import build as mubuild
     nm = mubuild._tool(mubuild.arm_gcc(), "nm")
     syms = {}
-    for line in subprocess.run([nm, "-S", str(out / "mimiboot.elf")], capture_output=True, text=True).stdout.splitlines():
+    for line in subprocess.run([nm, "-S", str(out / "slyvixen.elf")], capture_output=True, text=True).stdout.splitlines():
         parts = line.split()
         if len(parts) == 4:
             syms[parts[3]] = (int(parts[0], 16), int(parts[1], 16))
-    image = (out / "mimiboot.bin").read_bytes()
+    image = (out / "slyvixen.bin").read_bytes()
     bad = []
     if "dev_desc" not in syms or "cfg_desc" not in syms:
         return ["descriptors not found in the binary"]
@@ -588,49 +608,60 @@ def usb_descriptors(out: Path) -> list[str]:
     return bad
 
 
+def _build_variant(job) -> tuple[str, str, str]:
+    """-> (what to print, built / refused / failed, what failed)"""
+    from mu import build as mubuild
+    name, variant, opts, out = job
+    cfg = Config(Db(), name)
+    for k, v in opts.items():
+        cfg.set(k, v)
+    if [m for lvl, m in cfg.problems() if lvl == "error"]:
+        return "", "refused", ""        # e.g. two-stage on a part under 192 KB: said so before building
+    dest = Path(out) / f"{name}-{variant}"
+    try:
+        info = mubuild.build(cfg, dest, log=lambda *a: None)
+        line = f"  {name:20} {variant:9} {info['flash_used']:6} / {info['flash_region']} bytes"
+        probs = usb_descriptors(dest) if variant == "usb" else []
+        if probs:
+            return f"{line}\n  {name:20} usb       DESCRIPTORS: {'; '.join(probs)}", "failed", f"{name}/usb descriptors"
+        return line, "built", ""
+    except Exception as e:  # noqa: BLE001
+        msg = str(e).splitlines()[-1] if str(e) else traceback.format_exc()
+        if "RAM" in msg or "has room for" in msg or "flash layout" in msg:
+            # doesn't fit the part's default region or sectors, and the build says so
+            return f"  {name:20} {variant:9} doesn't fit: {msg[:100]}", "refused", ""
+        return f"  {name:20} {variant:9} FAILED: {msg}", "failed", f"{name}/{variant}"
+
+
 def build_variants():
     """Every bare-metal board again, as two-stage and with SMP, where the configurator
     says the variant fits (small parts are refused up front, and that is checked too)"""
-    from mu import build as mubuild
     db = Db()
-    bad, built, refused = [], 0, 0
     out = Path(tempfile.mkdtemp(prefix="mu-variants-"))
+    lms_keys = lms_key_file(out / "lms.pub")
+    jobs = []
     for name in db.boards:
-        if Config(db, name).t.build != "mcu":
+        t = Config(db, name).t
+        if t.build != "mcu":
             continue
-        lms_keys = lms_key_file(out / "lms.pub") if not (out / "lms.pub").exists() else out / "lms.pub"
         variants = [("two-stage", {"TWO_STAGE": True}), ("smp", {"SMP": True}),
                     ("lms-only", {"SIGNATURES": False, "LMS": True, "KEYS": str(lms_keys), "REQUIRE_SIGNATURE": True,
                                   "BOOT_VERIFY": "every-boot"})]
-        if Config(db, name).t.get("vendor") == "samd":
+        if t.get("vendor") == "samd":
             variants.append(("usb", {"CONSOLE_USB": True}))
-        for variant, opts in variants:
-            cfg = Config(db, name)
-            for k, v in opts.items():
-                cfg.set(k, v)
-            if [m for lvl, m in cfg.problems() if lvl == "error"]:
-                refused += 1        # e.g. two-stage on a part under 192 KB: said so before building
-                continue
-            try:
-                info = mubuild.build(cfg, out / f"{name}-{variant}", log=lambda *a: None)
-                built += 1
-                if variant == "usb":
-                    probs = usb_descriptors(out / f"{name}-{variant}")
-                    if probs:
-                        bad.append(f"{name}/usb descriptors")
-                        print(f"  {name:20} usb       DESCRIPTORS: {'; '.join(probs)}")
-                print(f"  {name:20} {variant:9} {info['flash_used']:6} / {info['flash_region']} bytes")
-            except Exception as e:  # noqa: BLE001
-                msg = str(e).splitlines()[-1] if str(e) else traceback.format_exc()
-                if "RAM" in msg or "has room for" in msg or "flash layout" in msg:
-                    refused += 1    # doesn't fit the part's default region or sectors, and the build says so
-                    print(f"  {name:20} {variant:9} doesn't fit: {msg[:100]}")
-                    continue
-                bad.append(f"{name}/{variant}")
-                print(f"  {name:20} {variant:9} FAILED: {msg}")
-    print(f"build-variants: {built} built, {refused} refused as too small, {len(bad)} failed"
+        jobs += [(name, v, opts, str(out)) for v, opts in variants]
+    bad, count = [], {"built": 0, "refused": 0, "failed": 0}
+    for line, how, what in _each_board(_build_variant, jobs):
+        if line:
+            print(line, flush=True)
+        count[how] += 1
+        if what:
+            bad.append(what)
+    print(f"build-variants: {count['built']} built, {count['refused']} refused as too small, {len(bad)} failed"
           + (f" ({', '.join(bad)})" if bad else ""))
-    return len(bad) + lms_two_stage(db, out)
+    bad_lms = lms_two_stage(db, out)
+    shutil.rmtree(out, ignore_errors=True)
+    return len(bad) + bad_lms
 
 
 def lms_two_stage(db, out: Path) -> int:

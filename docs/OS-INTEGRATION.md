@@ -1,4 +1,4 @@
-# Talking to MimiBoot from your OS
+# Talking to Slyvixen from your OS
 
 A bootloader that only starts images is half the job. The other half is the
 running system being able to ask it for things: reboot into the menu, try the
@@ -13,7 +13,7 @@ bootloader started: a FreeRTOS application, a Zephyr app, a bare-metal loop,
 your own kernel.
 
 Everything here is in the 32-bit core (RP2040/RP2350, STM32, nRF, SAM D). The
-AVR Lite core has its own, much smaller set (see the end).
+AVR micro kernel has its own, much smaller set (see the end).
 
 ## Setting it up
 
@@ -85,7 +85,7 @@ choice. It travels one of three ways, and `SLY_VIA_AUTO` picks:
 |---|---|---|
 | RAM mailbox | the handoff says the bootloader reads one (`SLY_CAP_MAILBOX`) | nothing written to flash. Lost if the power goes before the reset |
 | the boot log (control service) | `SLY_VIA_FLASH`, or no mailbox | one log record. Survives a power cut |
-| the boot log, old requests | an older MimiBoot | menu, entry, slot, flash mode, ROM only |
+| the boot log, old requests | an older Slyvixen | menu, entry, slot, flash mode, ROM only |
 
 The return value says which one was used. A mailbox request takes effect with
 the next `sly_client_reboot()` (or another reset done through the library). A
@@ -180,7 +180,7 @@ sly_ctl_line(line, print, NULL);          // "status", "reboot menu", "slots" ..
 
 ```
 $ mbctl status
-loader    MimiBoot 3.0.0 on nucleo-f411re (stm32f411re), handoff v2
+loader    Slyvixen 4.0.0 on nucleo-f411re (stm32f411re), handoff v2
           the boot took 41 ms
 running   slot a: "sensor-node" 1.4.0 (security 3), a trial boot
 trial     not confirmed: 2 boots left, then the previous image ('mbctl confirm' when it works)
@@ -209,7 +209,7 @@ Hooking it up, for example:
 - FreeRTOS+CLI: register a command whose callback joins its parameters into
   a line and calls `sly_ctl_line()` with a print function that appends to the
   output buffer.
-- Zephyr shell: `SHELL_CMD_ARG_REGISTER(mbctl, NULL, "MimiBoot", cmd, 1, 10)`
+- Zephyr shell: `SHELL_CMD_ARG_REGISTER(mbctl, NULL, "Slyvixen", cmd, 1, 10)`
   with `cmd` calling `sly_ctl(argc - 1, argv + 1, ...)` and printing through
   `shell_print`.
 - A bare UART: read a line, hand it to `sly_ctl_line()`.
@@ -240,9 +240,9 @@ needs v2 says `SLY_E_UNSUPP` without it. `sly_client_capabilities()` and
   resets in QEMU (STM32F405). The nRF System OFF path and the RP watchdog
   fallback have not run anywhere.
 
-## The AVR Lite core
+## The AVR micro kernel
 
 The 1-2 KB AVR bootloader keeps its own small interface in `client/sly_micro_avr.h`:
-`sly_micro_handoff()` (started by MimiBoot? why did it reset?), `sly_micro_confirm()`,
+`sly_micro_handoff()` (started by Slyvixen? why did it reset?), `sly_micro_confirm()`,
 `sly_micro_enter_bootloader()` (a RAM word asks for the upload mode), `sly_micro_reboot()`,
 and the flash service for staged updates. None of the above applies there.

@@ -1,5 +1,5 @@
 /*
- * MimiBoot-Mu - STM32 vendor part of the Cortex-M port: shared definitions
+ * Slyvixen - STM32 vendor part of the Cortex-M port: shared definitions
  *
  * No vendor headers and no HAL. Every address, bit position, pin and size
  * comes from the generated config header (MuConfigurator renders it from

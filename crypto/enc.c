@@ -1,6 +1,6 @@
 /*
- * MimiBoot - encrypted images: AES-CTR, HMAC-SHA256, HKDF, the key envelope
- * (see mimiboot.h for the scheme; X25519 is in sly_ed25519.c, next to the
+ * Slyvixen - encrypted images: AES-CTR, HMAC-SHA256, HKDF, the key envelope
+ * (see sly/kernel.h for the scheme; X25519 is in sly_ed25519.c, next to the
  * field arithmetic it shares with Ed25519)
  *
  * AES is the constant-time bitsliced implementation from BearSSL ("aes_ct",

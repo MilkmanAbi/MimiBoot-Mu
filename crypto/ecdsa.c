@@ -1,5 +1,5 @@
 /*
- * MimiBoot - ECDSA P-256 verification (CONFIG_ECDSA)
+ * Slyvixen - ECDSA P-256 verification (CONFIG_ECDSA)
  *
  * The arithmetic is micro-ecc v1.2 (third_party/micro-ecc, BSD 2-clause),
  * compiled here with a fixed configuration: portable C, secp256r1 only, no

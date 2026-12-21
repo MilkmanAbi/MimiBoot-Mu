@@ -1,5 +1,5 @@
 /*
- * MimiBoot-Mu Lite - what the AVR bootloader and the apps it starts agree on.
+ * Slyvixen micro - what the AVR bootloader and the apps it starts agree on.
  * Apps include client/sly_micro_avr.h, which includes this.
  *
  *   EEPROM, top 16 bytes (E2END-15 .. E2END): the app record
@@ -21,7 +21,7 @@
  *
  *   Handoff, in registers the C runtime doesn't touch:
  *     r2      MCUSR at reset (Optiboot convention)
- *     GPIOR0  SLY_MICRO_HANDOFF_SIG when started by MimiBoot
+ *     GPIOR0  SLY_MICRO_HANDOFF_SIG when started by Slyvixen
  *     GPIOR1  MCUSR again
  *     GPIOR2  SLY_MICRO_HF_* flags
  *

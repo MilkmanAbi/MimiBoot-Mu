@@ -10,7 +10,7 @@ def run(args):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--sdk",default=os.environ.get("PICO_SDK_PATH",str(Path.home()/"pico/pico-sdk")))
-    p.add_argument("--out",type=Path,default=Path(tempfile.gettempdir())/"mimiboot-mu-build")
+    p.add_argument("--out",type=Path,default=Path(tempfile.gettempdir())/"slyvixen-build")
     p.add_argument("--picotool",default=os.environ.get("PICOTOOL",shutil.which("picotool")))
     p.add_argument("--riscv",default=os.environ.get("RISCV_TOOLCHAIN"))
     p.add_argument("--arm",default=os.environ.get("ARM_TOOLCHAIN"))
@@ -27,15 +27,15 @@ def main():
     if a.require_signature and not a.keys:p.error("--require-signature needs --keys")
     for platform in platforms:
         b=a.out/platform;board=a.board2040 if platform=="rp2040" else a.board2350
-        cmd=[cmake,"-S",ROOT,"-B",b,"-G","Ninja",f"-DPICO_SDK_PATH={Path(a.sdk).resolve()}",f"-DPICO_PLATFORM={platform}",f"-DPICO_BOARD={board}",f"-DMIMIBOOT_UNIVERSAL={'OFF' if platform=='rp2040' else 'ON'}",f"-DMIMIBOOT_REQUIRE_SIGNATURE={'ON' if a.require_signature else 'OFF'}"]
+        cmd=[cmake,"-S",ROOT,"-B",b,"-G","Ninja",f"-DPICO_SDK_PATH={Path(a.sdk).resolve()}",f"-DPICO_PLATFORM={platform}",f"-DPICO_BOARD={board}",f"-DSLYVIXEN_UNIVERSAL={'OFF' if platform=='rp2040' else 'ON'}",f"-DSLYVIXEN_REQUIRE_SIGNATURE={'ON' if a.require_signature else 'OFF'}"]
         toolchain=a.riscv if platform.endswith("riscv") else a.arm
         if toolchain:cmd += [f"-DPICO_TOOLCHAIN_PATH={Path(toolchain).resolve()}"]
         if pt:cmd += [f"-Dpicotool_DIR={Path(pt).parent}"]
-        if a.keys:cmd += [f"-DMIMIBOOT_KEYS={a.keys.resolve()}"]
-        cmd += [f"-DMIMIBOOT_CONFIG_HEADER={a.config_header.resolve() if a.config_header else ''}"]
-        cmd += [f"-DMIMIBOOT_FLASH_SIZE={a.flash_size or ''}"]
+        if a.keys:cmd += [f"-DSLYVIXEN_KEYS={a.keys.resolve()}"]
+        cmd += [f"-DSLYVIXEN_CONFIG_HEADER={a.config_header.resolve() if a.config_header else ''}"]
+        cmd += [f"-DSLYVIXEN_FLASH_SIZE={a.flash_size or ''}"]
         run(cmd);run([cmake,"--build",b,"--parallel",a.jobs])
-        for stem in ["mimiboot"]+(["mimiboot_ram"] if platform=="rp2040" else []):
+        for stem in ["slyvixen"]+(["slyvixen_ram"] if platform=="rp2040" else []):
             for ext in ("elf","bin","uf2"):
                 f=b/(stem+"."+ext)
                 if f.exists():shutil.copy2(f,dist/(platform+"-"+f.name))
@@ -43,7 +43,7 @@ def main():
         if not pt:p.error("--picotool is required to link the universal image")
         variants=[""]
         for suffix in variants:
-            stem="mimiboot"+suffix;out=dist/(stem+"_universal.bin")
+            stem="slyvixen"+suffix;out=dist/(stem+"_universal.bin")
             link_universal(pt,out,a.out/"rp2350-arm-s"/(stem+".bin"),a.out/"rp2350-riscv"/(stem+".bin"))
             if out.stat().st_size>245760:raise RuntimeError("universal image exceeds 240 KiB boot region")
             run([pt,"uf2","convert",out,out.with_suffix(".uf2"),"-o","0x10000000","--family","absolute"])

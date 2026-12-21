@@ -1,5 +1,5 @@
 /*
- * MimiBoot - boot config (see mimiboot.h for the format)
+ * Slyvixen - boot config (see sly/kernel.h for the format)
  *
  * Storage: two sectors, each [header 256 B][text]. The header carries a
  * sequence number and CRCs of itself and the text; the newest valid copy

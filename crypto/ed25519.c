@@ -1,5 +1,5 @@
 /*
- * MimiBoot - SHA-512 (FIPS 180-4) and Ed25519 signature verification (RFC 8032)
+ * Slyvixen - SHA-512 (FIPS 180-4) and Ed25519 signature verification (RFC 8032)
  *
  * Verification only: signing happens on the PC (tools/mbtool.py). The field
  * arithmetic follows TweetNaCl (public domain): 16 limbs of 16 bits in
@@ -7,7 +7,7 @@
  * TweetNaCl: S must be < L (no malleable signatures), and no left shifts of
  * negative numbers (undefined in C).
  *
- * The constants were derived, not typed: tests/test_mimiboot.c checks them
+ * The constants were derived, not typed: tests/test_kernel.c checks them
  * against the RFC 8032 vectors and signatures made by mbtool.
  */
 #include "sly/kernel.h"

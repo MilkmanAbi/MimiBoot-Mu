@@ -1,5 +1,5 @@
 /*
- * MimiBoot - boot policy
+ * Slyvixen - boot policy
  *
  * What gets booted is a config *entry*: the one-shot request if there is
  * one, else the config's default. An entry names a slot, or "ab":
@@ -107,7 +107,7 @@ static void reconcile(const sly_platform_t *p, sly_bcl_rec_t *r, sly_slot_info_t
         s->tries_left = CONFIG_TRIES;
     }
     // Zephyr apps confirm themselves in MCUboot's trailer, not through the
-    // MimiBoot client: honour that like a client confirm (it can only be
+    // Slyvixen client: honour that like a client confirm (it can only be
     // written by the same app that could call sly_client_confirm()). The rollback
     // floor waits until its checks have passed (book()).
     for (int i = 0; i < p->layout->n_slots && i < SLY_MAX_SLOTS; i++) {
@@ -635,7 +635,7 @@ void sly_handoff_build(const sly_platform_t *p, const sly_bcl_rec_t *log, const 
     h->entry = (uint8_t)(c->entry < 0 ? 0xFF : c->entry);
     h->arch = hdr->arch;
     h->reset_cause = p->sys->reset_cause ? p->sys->reset_cause() : 0;
-    h->loader_version = MIMIBOOT_VERSION_NUM;
+    h->loader_version = SLYVIXEN_VERSION_NUM;
     h->reserved =
         SLY_HOFF_HAS_CAPS | c->topology.core0 | ((uint32_t)c->topology.core1 << 2) | ((boot_caps(p) & 0xffffu) << 8);
     snprintf(h->slot_name, sizeof(h->slot_name), "%s", c->slot == 0xFF ? "ram" : sly_slot_name(p, c->slot));
@@ -681,7 +681,7 @@ static void write_handoff(const sly_platform_t *p, const sly_bcl_rec_t *log, con
     memcpy(dst, &h, size);
 }
 
-// Measured boot: tell the image what was checked and what ran (mimiboot/sly_record.h).
+// Measured boot: tell the image what was checked and what ran (slyvixen/record.h).
 // Called once every check has passed, before the watchdog is armed (hashing the
 // loader takes a moment on a slow part).
 static void write_record(const sly_platform_t *p, const sly_bcl_rec_t *log, const sly_slot_info_t *in, bool trial) {
@@ -702,7 +702,7 @@ static void write_record(const sly_platform_t *p, const sly_bcl_rec_t *log, cons
     r.image_version = hdr->version;
     r.security_version = hdr->security_version;
     r.floor = security_floor(log);
-    r.loader_version = MIMIBOOT_VERSION_NUM;
+    r.loader_version = SLYVIXEN_VERSION_NUM;
     memcpy(r.image_sha256, hdr->sha256, 32);
     if (p->boot->loader_hash && p->boot->loader_hash(r.loader_sha256) == SLY_OK)
         r.flags |= SLY_REC_LOADER;
@@ -766,7 +766,7 @@ static int stage_ram(const sly_platform_t *p, int slot, const sly_slot_info_t *i
     uint32_t start = in->hash_off, end = in->hash_off + in->hash_len;
     uint32_t pay = hdr->payload_offset, pend = hdr->payload_offset + hdr->payload_size;
     if (start == pay && end == pend) {
-        hash_ram(p, dst, hdr->payload_size, got);           // the digest is the payload's (MimiBoot images)
+        hash_ram(p, dst, hdr->payload_size, got);           // the digest is the payload's (Slyvixen images)
     } else {
 #if !CONFIG_IMG_MCUBOOT
         return SLY_E_CORRUPT;                               // only MCUboot digests cover more than the payload

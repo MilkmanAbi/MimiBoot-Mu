@@ -4,7 +4,7 @@
 #         -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake
 #   cmake --build build/cmake-app
 #
-# build/cmake-app/boot/   the bootloader (mimiboot.bin, layout.txt, sly_config.cmake, ...)
+# build/cmake-app/boot/   the bootloader (slyvixen.bin, layout.txt, sly_config.cmake, ...)
 # build/cmake-app/hello.mimg   the app, linked for slot a and packed: `mbtool install` it,
 #                              or put it at slot a's address
 #

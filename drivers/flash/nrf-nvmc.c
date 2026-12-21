@@ -1,5 +1,5 @@
 /*
- * MimiBoot-Mu - Nordic nRF51 / nRF52 internal flash (NVMC)
+ * Slyvixen - Nordic nRF51 / nRF52 internal flash (NVMC)
  *
  * Pages: 4 KB on nRF52, 1 KB on nRF51 (SLY_NRF_PAGE). The layout works in 4 KB
  * sectors, so an erase walks the pages inside the requested range.

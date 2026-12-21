@@ -51,7 +51,7 @@ config AB_TRIAL
 	  doesn't, the bootloader goes back to the previous good image.
 
 	  Off: new images are trusted once their checks pass (right for stock
-	  Zephyr, FreeRTOS, Arduino firmware that knows nothing about MimiBoot).
+	  Zephyr, FreeRTOS, Arduino firmware that knows nothing about Slyvixen).
 
 	  Off by default on bare-metal MCUs. The console's 'confirm' command
 	  confirms by hand.

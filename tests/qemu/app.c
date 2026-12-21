@@ -1,5 +1,5 @@
 /*
- * Emulator test payload: what MimiBoot starts. Prints where it runs (VTOR),
+ * Emulator test payload: what Slyvixen starts. Prints where it runs (VTOR),
  * what the bootloader handed over and whether interrupts were left enabled,
  * then idles. Legacy USART (F1/F2/F4) at UART.
  */

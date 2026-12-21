@@ -4,7 +4,7 @@
 
 [chip.rp2040]
 maker = "rpi"
-core = "komorebi"
+core = "full"
 build = "pico"
 platform = "rp2040"
 flash = "2M"

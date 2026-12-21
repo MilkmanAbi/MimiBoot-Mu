@@ -5,12 +5,12 @@
 set -e
 cd "$(dirname "$0")/.."
 CC=${CC:-gcc}
-OUT=${OUT:-tests/mimiboot_tests}
+OUT=${OUT:-tests/slyvixen_tests}
 PYTHON=${PYTHON:-python3}
 $PYTHON tests/gen_signed.py > tests/gen_signed.h
 KERNEL=$($PYTHON tools/mu/kbuild.py boot KERNEL_FULL --format make)
 $CC -std=c11 -O1 -g -Wall -Wextra -Werror -Wno-misleading-indentation -I. -Iinclude \
     -DCONFIG_ECDSA=1 -DCONFIG_SMP=1 -DCONFIG_ENCRYPTED_IMAGES=1 -DCONFIG_BOOT_RECORD=1 -DCONFIG_LMS=1 \
     $KERNEL client/sly_client.c client/sly_ctl.c \
-    tests/sim_port.c tests/test_crypto.c tests/test_mimiboot.c -o "$OUT"
+    tests/sim_port.c tests/test_crypto.c tests/test_kernel.c -o "$OUT"
 "./$OUT"

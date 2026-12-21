@@ -1,8 +1,8 @@
 /*
- * MimiBoot - simulated port for host tests
+ * Slyvixen - simulated port for host tests
  */
-#ifndef MIMIBOOT_SIM_PORT_H
-#define MIMIBOOT_SIM_PORT_H
+#ifndef SLYVIXEN_SIM_PORT_H
+#define SLYVIXEN_SIM_PORT_H
 
 #include "sly/kernel.h"
 #include <setjmp.h>

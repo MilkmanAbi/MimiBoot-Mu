@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Every test suite, one after another, with one summary.
+"""Every test suite, with one summary.
 
     python3 tests/all.py                    everything whose tools are installed
     python3 tests/all.py host mu qemu       only these
     python3 tests/all.py --quick            the ones that take seconds, no cross compilers
     python3 tests/all.py --fuzz 60          the fuzzers too, 60 s per target
+    python3 tests/all.py -j 1               one suite at a time
     python3 tests/all.py --strict           a suite whose tools are missing fails the run
     python3 tests/all.py --list
 
-Suites run one at a time (QEMU and the cross builds are memory-hungry side by
-side). Each one's whole output goes to build/test-logs/<suite>.log; a failure
+Up to four suites run side by side (-j; more need more memory than a laptop has
+to spare). Each one's whole output goes to build/test-logs/<suite>.log; a failure
 prints the end of it. Linux or WSL.
 """
 from __future__ import annotations
@@ -20,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,7 +47,14 @@ SUITES = {
     "avr": ("the micro kernel in simavr, uploads with avrdude", ["tests/avr/test_avr.py"], [AVR, "avrdude"], False),
     "cmake": ("the CMake module, its result booted in QEMU", ["tests/test_cmake.py"],
               [ARM, "cmake", "ninja", "make", "qemu-system-arm"], False),
-    "qemu": ("STM32 and nRF51 boards in QEMU", ["tests/qemu/test_qemu.py"], [ARM, "qemu-system-arm"], False),
+    "qemu-stm": ("STM32 boards in QEMU", ["tests/qemu/test_qemu.py", "netduinoplus2", "stm32vldiscovery"],
+                 [ARM, "qemu-system-arm"], False),
+    "qemu-nrf": ("the nRF51 in QEMU: images, console, floors, unlock", ["tests/qemu/test_qemu.py", "nrf-basics"],
+                 [ARM, "qemu-system-arm"], False),
+    "qemu-2st": ("... two stages, revoked keys, encryption", ["tests/qemu/test_qemu.py", "two-stage", "revoke", "enc"],
+                 [ARM, "qemu-system-arm"], False),
+    "qemu-smp": ("... mcumgr, LMS, the boot record", ["tests/qemu/test_qemu.py", "smp", "lms", "record"],
+                 [ARM, "qemu-system-arm"], False),
 }
 
 
@@ -63,6 +72,8 @@ def main() -> int:
     p.add_argument("suites", nargs="*", metavar="SUITE")
     p.add_argument("--quick", action="store_true")
     p.add_argument("--fuzz", type=int, metavar="SECONDS", help="also fuzz, this long per target (needs clang)")
+    p.add_argument("-j", type=int, default=max(1, min(4, (os.cpu_count() or 2) // 3)), metavar="N",
+                   help="suites at a time (default: a third of the CPUs, at most 4)")
     p.add_argument("--strict", action="store_true", help="missing tools are a failure, not a skip")
     p.add_argument("--list", action="store_true")
     a = p.parse_args()
@@ -83,35 +94,36 @@ def main() -> int:
     logs.mkdir(parents=True, exist_ok=True)
     env = {**os.environ}
     env.setdefault("SIM_ROOT", "/")             # test_avr.py: simavr comes from the system here
-    rows, failed = [], []
-    for name, cmd, tools in todo:
+    def run(job):
+        """-> (result, seconds, one line about it, the log's lines)"""
+        name, cmd, tools = job
         miss = missing(tools)
         if miss:
-            rows.append((name, "FAIL" if a.strict else "skip", 0, "needs " + ", ".join(miss)))
-            if a.strict:
-                failed.append(name)
-            print(f"{name:9} {rows[-1][1]}  {rows[-1][3]}", flush=True)
-            continue
-        if sys.stdout.isatty():
-            print(f"{name:9} ...", end="\r", flush=True)
+            return "FAIL" if a.strict else "skip", 0, "needs " + ", ".join(miss), []
         t0 = time.time()
         log = logs / f"{name}.log"
         with log.open("w", encoding="utf-8", errors="replace") as f:
             rc = subprocess.call([PY, *cmd], cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, env=env)
-        secs = time.time() - t0
         text = log.read_text(encoding="utf-8", errors="replace").rstrip().splitlines()
+        if rc == 77 and not a.strict:               # the suite itself found something missing (an SDK)
+            return "skip", time.time() - t0, text[-1] if text else "", text
         # the suite's own last word: its count, where it prints one
         said = next((ln.strip() for ln in reversed(text) if any(w in ln for w in ("checks", "passed", "PASS", "clean", "failed"))), "")
-        if rc == 77 and not a.strict:               # the suite itself found something missing (an SDK)
-            rows.append((name, "skip", secs, text[-1][:90] if text else ""))
-            print(f"{name:9} skip  {rows[-1][3]}", flush=True)
-            continue
-        rows.append((name, "ok" if rc == 0 else "FAIL", secs, said[:90]))
-        print(f"{name:9} {rows[-1][1]:4} {secs:5.0f} s  {said[:90]}", flush=True)
-        if rc:
-            failed.append(name)
-            print("\n".join("    " + ln for ln in text[-25:]))
-            print(f"    (all of it: {log.relative_to(ROOT)})", flush=True)
+        return "ok" if rc == 0 else "FAIL", time.time() - t0, said, text
+
+    rows, failed = [], []
+    with ThreadPoolExecutor(max(1, a.j)) as pool:
+        futures = {pool.submit(run, job): job[0] for job in todo}
+        for fut in as_completed(futures):
+            name = futures[fut]
+            result, secs, said, text = fut.result()
+            rows.append((name, result))
+            print(f"{name:9} {result:4} {secs:5.0f} s  {said[:90]}", flush=True)
+            if result == "FAIL":
+                failed.append(name)
+                fails = [ln for ln in text if "FAIL" in ln][:15]
+                print("\n".join("    " + ln for ln in [*fails, "    ...", *text[-15:]]))
+                print(f"    (all of it: build/test-logs/{name}.log)", flush=True)
     ran = sum(1 for r in rows if r[1] != "skip")
     skipped = [r[0] for r in rows if r[1] == "skip"]
     print(f"\n{ran - len(failed)} of {ran} suites passed" + (f", failed: {', '.join(failed)}" if failed else "") +

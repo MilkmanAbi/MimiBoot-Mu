@@ -16,7 +16,7 @@ OTHER_SECRET = bytes(range(1, 33))
 
 
 def payload(seed, size):
-    """Same generator as make_payload() in test_mimiboot.c (xorshift32)."""
+    """Same generator as make_payload() in test_kernel.c (xorshift32)."""
     x = (seed * 2654435761 + 1) & 0xFFFFFFFF
     out = bytearray(size)
     for i in range(size):
@@ -67,7 +67,7 @@ S1A_LINK = 0x140000 + 0x1000
 
 
 def stage1_payload(seed, size, link):
-    """Same as stage1_payload() in test_mimiboot.c: a payload with a vector table
+    """Same as stage1_payload() in test_kernel.c: a payload with a vector table
     (SP, then a reset vector inside the payload as linked at `link`)"""
     import struct
     p = bytearray(payload(seed, size))
@@ -133,7 +133,7 @@ for seed in (7,):
     print("#define MCUBOOT_ECDSA_SEED %d" % seed)
     print(c_array("mcuboot_ecdsa_der", der))
 
-# LMS (tests/test_mimiboot.c test_lms_images): small deterministic keys (H5 / W4: 32 leaves),
+# LMS (tests/test_kernel.c test_lms_images): small deterministic keys (H5 / W4: 32 leaves),
 # signatures made with mbtool's own LMS code, leaf and randomizer fixed so this file is stable
 import hashlib  # noqa: E402
 import sly_lms  # noqa: E402

@@ -61,7 +61,7 @@ def prepare(cfg: Config, out: Path, image: Path | None, slot: str, fresh: bool) 
     if q.get("pflash"):
         banks, size = int(q["pflash"]), parse_size(str(q.get("bank_size", "32M")).upper())
         files = [out / f"qemu-bank{i}.bin" for i in range(banks)]
-        boot = next((out / n for n in ("slyvixen.bin", "mimiboot.bin") if (out / n).exists()), None)
+        boot = next((out / n for n in ("slyvixen.bin",) if (out / n).exists()), None)
         if not boot:
             raise RunError(f"no bootloader image in {out}: build first")
         for i, f in enumerate(files):
@@ -86,9 +86,9 @@ def prepare(cfg: Config, out: Path, image: Path | None, slot: str, fresh: bool) 
 
     # a whole flash image for -kernel
     lay_p = out / "layout.json"
-    boot = out / "mimiboot.bin"
+    boot = out / "slyvixen.bin"
     if not lay_p.exists() or not boot.exists():
-        raise RunError(f"no layout.json / mimiboot.bin in {out}: build first")
+        raise RunError(f"no layout.json / slyvixen.bin in {out}: build first")
     lay = json.loads(lay_p.read_text())
     flash = bytearray(b"\xff" * lay["flash_size"])
     b = boot.read_bytes()

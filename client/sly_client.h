@@ -1,5 +1,5 @@
 /*
- * MimiBoot client - what a booted image uses to talk to the bootloader
+ * Slyvixen client - what a booted image uses to talk to the bootloader
  *
  * State goes through the boot log and config in flash, so it works the same
  * whether the bootloader is running or not (and survives resets). The boot
@@ -31,17 +31,17 @@
  *   SLY_VIA_FLASH    the boot log (control service): survives a power cut. Asked for
  *                   explicitly (how = SLY_VIA_FLASH), or when there is no mailbox.
  *   SLY_VIA_LEGACY   the boot log's old one-shot requests (sly_client_request): any
- *                   MimiBoot, no handoff needed; menu, entry, slot, flash mode, ROM only.
+ *                   Slyvixen, no handoff needed; menu, entry, slot, flash mode, ROM only.
  * The older calls stay: sly_client_request() writes the log directly (always works),
  * sly_client_control() / sly_client_reboot_*() go through the control service.
  */
-#ifndef MIMIBOOT_CLIENT_H
-#define MIMIBOOT_CLIENT_H
+#ifndef SLYVIXEN_CLIENT_H
+#define SLYVIXEN_CLIENT_H
 
 #include "sly/kernel.h"
 
 typedef struct {
-    int slot;  /* the slot this image runs from (SLY_SLOT_NONE: not booted by MimiBoot) */
+    int slot;  /* the slot this image runs from (SLY_SLOT_NONE: not booted by Slyvixen) */
     int state; /* its log state: SLY_ST_TRIAL means "confirm me" */
     int tries_left;
     int active;    /* the preferred GOOD A/B slot */
@@ -79,7 +79,7 @@ int sly_client_request_entry(const char *entry, const char *args); /* SLY_REQ_EN
  * install_sig() before begin; it is checked there and written into the slot.
  * Encrypted images (SLY_IMG_F_ENCRYPTED) are refused with SLY_E_UNSUPP, here
  * and in sly_client_recv(): only the bootloader holds the decryption key, so
- * they go to MimiBoot's console (mbtool install) or its SMP. */
+ * they go to Slyvixen's console (mbtool install) or its SMP. */
 int sly_client_install_sig(const void *sig, size_t len); /* LMS-signed images: the signature, before begin */
 int sly_client_install_begin(int slot, const sly_image_hdr_t *hdr);
 int sly_client_install_write(uint32_t offset, const void *data, size_t len);

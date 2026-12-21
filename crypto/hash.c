@@ -1,5 +1,5 @@
 /*
- * MimiBoot - CRC-32 (IEEE, zlib-compatible) and SHA-256 (FIPS 180-4)
+ * Slyvixen - CRC-32 (IEEE, zlib-compatible) and SHA-256 (FIPS 180-4)
  *
  * Software versions: ports with a hash engine plug it in via
  * sly_flash_t.hash; these are the fallback and the reference.

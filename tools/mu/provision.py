@@ -48,13 +48,13 @@ def steps(build_dir: Path) -> list[str]:
     feats = info.get("features", {})
     out = [f"Locking {info['board']} ({t.chip_name}) for production", ""]
 
-    if info.get("core") == "lite":
+    if info.get("core") == "micro":
         part = t.get("avrdude_part") or t.chip_name
         out += [
-            "AVR (Lite core): the boot section is protected by lock bits, written once with an ISP programmer.",
+            "AVR (micro kernel): the boot section is protected by lock bits, written once with an ISP programmer.",
             "",
             "  1. Boot section: SPM may not write it (BLB1 mode 2), the app section stays writable",
-            "     (the Lite flash service and staged updates write it):",
+            "     (the micro kernel's flash service and staged updates write it):",
             f"       avrdude -c <programmer> -p {part} -U lock:w:0x2F:m",
             "  2. Optional, also stops an ISP programmer reading the flash out (LB mode 3):",
             f"       avrdude -c <programmer> -p {part} -U lock:w:0x2C:m",
@@ -130,7 +130,7 @@ def steps(build_dir: Path) -> list[str]:
             "     Level 2 (RDP=0xCC) disables debug and option-byte changes FOREVER. Only for a final product,",
             "     and only after everything else here is right.",
             "",
-            "Write protection also stops the bootloader writing what it covers; MimiBoot never writes there",
+            "Write protection also stops the bootloader writing what it covers; Slyvixen never writes there",
             "(PROTECTED_FLOOR exists only on nRF, where the lock is applied after the bootloader's own writes;",
             "a two-stage build's store is left out of the range above for the same reason). Without a runtime",
             "lock the store and the stage-1 copies stay writable by the app on STM32: see docs/SECURITY.md.",
@@ -162,7 +162,7 @@ def steps(build_dir: Path) -> list[str]:
             "     Only a chip erase clears it, and OpenOCD can't talk to a secured chip (use edbg or Microchip Studio).",
             "",
             "Note: software can rewrite the user row. A compromised app could clear BOOTPROT; it takes effect only",
-            "after a reset, and MimiBoot doesn't yet check and restore it at boot (see docs/SECURITY.md).",
+            "after a reset, and Slyvixen doesn't yet check and restore it at boot (see docs/SECURITY.md).",
             f"Undo: openocd ... -c '{cmd} bootloader 0' (and a chip erase if the security bit is set).",
         ]
         return out
@@ -170,7 +170,7 @@ def steps(build_dir: Path) -> list[str]:
     if t.build == "pico":
         out += ["RP2040: no flash or debug protection exists on this chip.",
                 "RP2350: secure boot means burning OTP (boot key hashes, SECURE_BOOT_ENABLE, debug disable), which",
-                "can never be undone. MimiBoot doesn't automate it: see the RP2350 datasheet (secure boot chapter)",
+                "can never be undone. Slyvixen doesn't automate it: see the RP2350 datasheet (secure boot chapter)",
                 "and picotool seal / picotool otp."]
         return out
     raise ProvisionError(f"no provisioning steps for vendor {vendor!r}")

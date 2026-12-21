@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Boot MimiBoot-Mu (bare-metal STM32 port) in QEMU and check what it starts.
+"""Boot Slyvixen (bare-metal STM32 port) in QEMU and check what it starts.
 
 Needs: arm-none-eabi-gcc (Windows or Linux), qemu-system-arm (here, or in WSL),
 imgtool + cryptography for the MCUboot case (IMGTOOL=path/to/imgtool).
@@ -73,7 +73,7 @@ SECTIONS {{ .isr_vector : {{ KEEP(*(.isr_vector)) }} > FLASH
 
 
 def build_client_app(work: Path, cfg, origin: int, uart: int, cfg_header: Path) -> Path:
-    """an app linked against the MimiBoot client (client.txt recipe)"""
+    """an app linked against the Slyvixen client (client.txt recipe)"""
     from mu.gen import client_sources
     ld = work / "client.ld"
     ld.write_text(f"""MEMORY {{ FLASH (rx) : ORIGIN = 0x{origin:08x}, LENGTH = 96K
@@ -296,7 +296,7 @@ def nrf51_tests(work: Path, db, check):
     info = mubuild.build(cfg, out, log=lambda *a: None)
     lay = json.loads((out / "layout.json").read_text())
     print(f"\n{board}: bootloader {info['flash_used']} B flash, {info['ram_used']} B RAM (+{info['stack']} stack)")
-    boot_bin = out / "mimiboot.bin"
+    boot_bin = out / "slyvixen.bin"
     flash = lay["flash_size"]
     ram_lo = lay["ram_base"] + lay["ram_reserved"]
     ram_hi = lay["ram_base"] + 16 * 1024
@@ -308,7 +308,7 @@ def nrf51_tests(work: Path, db, check):
     o = boot(machine, flash_image(work, "nrf-empty", flash, boot_bin, g["offset"], b""), seconds=3.0)
     check(f"{board}: empty board: console reports nothing bootable", "nothing bootable" in o, o)
 
-    # 2. a MimiBoot image in golden: started, exceptions and IRQs relayed to its table
+    # 2. a Slyvixen image in golden: started, exceptions and IRQs relayed to its table
     elf = build_nrf_app(work, "nrf-golden", g["link_native"], ram_lo, ram_hi, probe)
     mimg = work / "nrf-golden.mimg"
     mbtool("pack", str(elf), "--target", lay["target"], "-o", str(mimg), "--golden", "--version", "1.0.0")
@@ -335,13 +335,13 @@ def nrf51_tests(work: Path, db, check):
         # would boot the selection): the first key through WSL's stdin relay can be slow.
         for _ in range(3):
             s.write(b"c")
-            if mbt.read_until(s, r"mimiboot(?:\x1b\[0m)?> $", 6)[1]:
+            if mbt.read_until(s, r"slyvixen(?:\x1b\[0m)?> $", 6)[1]:
                 break
         s.write(b"\x15recv a\r")                    # Ctrl-U first: drop a 'c' that arrived late
         mbt.send_image(s, img, payload)
         ok = True
         s.write(b"verify a\r")
-        mbt.read_until(s, r"mimiboot(?:\x1b\[0m)?> $", 5)
+        mbt.read_until(s, r"slyvixen(?:\x1b\[0m)?> $", 5)
         s.write(b"boot a\r")
         mbt.read_until(s, r"MU-APP-DONE", 10)
     except SystemExit as e:                  # mbtool's die()
@@ -371,14 +371,14 @@ def nrf51_tests(work: Path, db, check):
     o = boot(machine, flash_image(work, "nrf-scrub-def", flash, boot_bin, g["offset"], simg.read_bytes()))
     check(f"{board}: without the wipe the loader's RAM is left dirty (so the check means something)",
           "MU-APP nrf-scrub" in o and "loaderram-dirty=00000000" not in o, o)
-    o = boot(machine, flash_image(work, "nrf-scrub", flash, out2 / "mimiboot.bin", g["offset"], simg.read_bytes()))
+    o = boot(machine, flash_image(work, "nrf-scrub", flash, out2 / "slyvixen.bin", g["offset"], simg.read_bytes()))
     check(f"{board}: SCRUB_RAM: the loader's RAM region is all zero when the image starts",
           "loaderram-dirty=00000000" in o, o)
     check(f"{board}: SCRUB_RAM: the handoff survives the wipe", "slot=g" in o and "svc=00000001" in o, o)
-    s = QemuSerial(machine, flash_image(work, "nrf-menuonly", flash, out2 / "mimiboot.bin", g["offset"], b""), seconds=12)
+    s = QemuSerial(machine, flash_image(work, "nrf-menuonly", flash, out2 / "slyvixen.bin", g["offset"], b""), seconds=12)
     mbt.read_until(s, r"up/down \+ enter", 10)
     s.write(b"c")
-    mbt.read_until(s, r"mimiboot(?:\x1b\[0m)?> $", 4)
+    mbt.read_until(s, r"slyvixen(?:\x1b\[0m)?> $", 4)
     o = s.close()
     check(f"{board}: menu-only console: no command line offered or opened",
           "up/down + enter" in o and "c  command line" not in o and "command line. 'help'" not in o, o[-1500:])
@@ -399,7 +399,7 @@ def nrf51_tests(work: Path, db, check):
     elf = build_nrf_app(work, "nrf-floor", g3["link_native"], ram_lo, ram_hi, probe, floor_at=fl["offset"])
     fimg = work / "nrf-floor.mimg"
     mbtool("pack", str(elf), "--target", lay3["target"], "-o", str(fimg), "--golden", "--version", "1.2.3")
-    o = boot(machine, flash_image(work, "nrf-floor", flash, out3 / "mimiboot.bin", g3["offset"], fimg.read_bytes()))
+    o = boot(machine, flash_image(work, "nrf-floor", flash, out3 / "slyvixen.bin", g3["offset"], fimg.read_bytes()))
     ver = (1 << 24) | (2 << 16) | 3
     want = f"floor=3146424d,{ver:08x},{(~ver) & 0xFFFFFFFF:08x},{(~0x3146424d) & 0xFFFFFFFF:08x}"
     check(f"{board}: PROTECTED_FLOOR: golden 1.2.3 recorded in the floor store ({want})",
@@ -416,8 +416,8 @@ def nrf51_tests(work: Path, db, check):
     out4 = work / f"{board}-auth"
     info4 = mubuild.build(cfg4, out4, log=lambda *a: None)
     print(f"{board} (console lock): bootloader {info4['flash_used']} B flash")
-    gimg = flash_image(work, "nrf-auth", flash, out4 / "mimiboot.bin", g["offset"], b"")    # empty: the menu stays up
-    prompt = r"mimiboot(?:\x1b\[0m)?> $"
+    gimg = flash_image(work, "nrf-auth", flash, out4 / "slyvixen.bin", g["offset"], b"")    # empty: the menu stays up
+    prompt = r"slyvixen(?:\x1b\[0m)?> $"
 
     def session(steps):
         s = QemuSerial(machine, gimg, seconds=40)
@@ -454,12 +454,6 @@ def nrf51_tests(work: Path, db, check):
     check(f"{board}: CONSOLE_AUTH: a key not in UNLOCK_KEYS is refused",
           "MB ERR bad response (1 of 5)" in o and "MB UNLOCKED" not in o, note + o[-1500:])
 
-    two_stage_tests(work, db, check, board, machine, ram_lo, ram_hi, probe)
-    smp_tests(work, db, check, board, machine, ram_lo, ram_hi, probe, os.environ.get("IMGTOOL") or shutil.which("imgtool"))
-    revoke_tests(work, db, check, board, machine, ram_lo, ram_hi, probe)
-    enc_tests(work, db, check, board, machine, ram_lo, ram_hi, probe)
-    record_tests(work, db, check, board, machine, ram_lo, ram_hi, probe)
-    lms_tests(work, db, check, board, machine, ram_lo, ram_hi, probe)
 
 
 def smp_request(s, req, timeout=15.0):
@@ -527,14 +521,14 @@ def smp_tests(work: Path, db, check, board, machine, ram_lo, ram_hi, probe, imgt
             last = d
         return last
 
-    flash = flash_image(work, "smp", fsize, out / "mimiboot.bin", slot["g"]["offset"], b"")   # nothing: the menu stays up
+    flash = flash_image(work, "smp", fsize, out / "slyvixen.bin", slot["g"]["offset"], b"")   # nothing: the menu stays up
     s = QemuSerial(machine, flash, seconds=120, keep=True)
     notes, got = [], {}
     try:
         if not mbt.read_until(s, r"up/down \+ enter", 30)[1]:
             raise RuntimeError("the menu never came up")    # sent earlier, a request would be the break-in key
         h, got["params"] = smp_request(s, osm.MCUMgrParametersReadRequest())
-        h, got["echo"] = smp_request(s, osm.EchoWriteRequest(d="mimiboot smp"))
+        h, got["echo"] = smp_request(s, osm.EchoWriteRequest(d="slyvixen smp"))
         h, got["boot"] = smp_request(s, osm.BootloaderInformationReadRequest())
         h, got["list0"] = smp_request(s, img.ImageStatesReadRequest())
         got["up"] = upload(s, image)
@@ -546,10 +540,10 @@ def smp_tests(work: Path, db, check, board, machine, ram_lo, ram_hi, probe, imgt
     o = s.close()
     note = "\n".join(notes) + f"\n{got}\n"
     check(f"{board}: SMP: MCUmgr parameters (buf_size 1024)", got.get("params", {}).get("buf_size") == 1024, note + o[-1500:])
-    check(f"{board}: SMP: echo", got.get("echo", {}).get("r") == "mimiboot smp", note)
+    check(f"{board}: SMP: echo", got.get("echo", {}).get("r") == "slyvixen smp", note)
     check(f"{board}: SMP: bootloader info", got.get("boot", {}).get("bootloader") == "MimiBoot", note)
     check(f"{board}: SMP: image list of an empty board", got.get("list0", {}).get("images") == [], note)
-    check(f"{board}: SMP: a MimiBoot image uploaded through the NVMC driver, sha matched",
+    check(f"{board}: SMP: a Slyvixen image uploaded through the NVMC driver, sha matched",
           (got.get("up") or {}).get("off") == len(image) and (got.get("up") or {}).get("match") is True, note)
     lst = (got.get("list1") or {}).get("images") or []
     check(f"{board}: SMP: the list shows it in slot a (no active slot yet), 2.0.0, pending",
@@ -577,7 +571,7 @@ def smp_tests(work: Path, db, check, board, machine, ram_lo, ram_hi, probe, imgt
     mbtool("pack", str(elf), "--target", lay_s["target"], "-o", str(simg), "--version", "2.1.0", "--key", str(work / "trusted.key"))
     uimg = work / "smp-unsigned.mimg"
     mbtool("pack", str(elf), "--target", lay_s["target"], "-o", str(uimg), "--version", "2.1.0")
-    flash3 = flash_image(work, "smp-signed", fsize, out_s / "mimiboot.bin", slot["g"]["offset"], b"")
+    flash3 = flash_image(work, "smp-signed", fsize, out_s / "slyvixen.bin", slot["g"]["offset"], b"")
     s = QemuSerial(machine, flash3, seconds=120, keep=True)
     res_u = res_s = None
     notes = []
@@ -608,7 +602,7 @@ def smp_tests(work: Path, db, check, board, machine, ram_lo, ram_hi, probe, imgt
     run([imgtool, "sign", "--header-size", "0x200", "--pad-header", "--align", "4", "--version", "3.1.0",
          "--slot-size", hex(slot["b"]["size"]), mc_bin, signed])
     data = signed.read_bytes()
-    flash2 = flash_image(work, "smp-mc", fsize, out / "mimiboot.bin", slot["g"]["offset"], b"")
+    flash2 = flash_image(work, "smp-mc", fsize, out / "slyvixen.bin", slot["g"]["offset"], b"")
     s = QemuSerial(machine, flash2, seconds=120, keep=True)
     res, notes = None, []
     try:
@@ -662,7 +656,7 @@ def enc_tests(work: Path, db, check, board, machine, ram_lo, ram_hi, probe):
                str(work / "trusted.key"), "--encrypt", str(work / f"enc-{pub}.pub"), "--encrypt-keylen", str(bits))
         return p.read_bytes()
 
-    prompt = r"mimiboot(?:\x1b\[0m)?> $"
+    prompt = r"slyvixen(?:\x1b\[0m)?> $"
 
     def shell(s):
         if not mbt.read_until(s, r"up/down \+ enter", 30)[1]:
@@ -678,7 +672,7 @@ def enc_tests(work: Path, db, check, board, machine, ram_lo, ram_hi, probe):
 
     con = packed("enc-con", "a", "3.0.0", "board")
     stranger = packed("enc-other", "b", "3.0.1", "otherboard")
-    flash = flash_image(work, "enc", fsize, out / "mimiboot.bin", slot["g"]["offset"], b"")
+    flash = flash_image(work, "enc", fsize, out / "slyvixen.bin", slot["g"]["offset"], b"")
     s = QemuSerial(machine, flash, seconds=180, keep=True)
     notes, done = [], []
     try:
@@ -711,7 +705,7 @@ def enc_tests(work: Path, db, check, board, machine, ram_lo, ram_hi, probe):
         return
     import hashlib
     smp_img = packed("enc-smp", "a", "3.1.0", "board", bits=256)
-    flash2 = flash_image(work, "enc-smp", fsize, out / "mimiboot.bin", slot["g"]["offset"], b"")
+    flash2 = flash_image(work, "enc-smp", fsize, out / "slyvixen.bin", slot["g"]["offset"], b"")
     s = QemuSerial(machine, flash2, seconds=180, keep=True)
     res, notes = None, []
     try:
@@ -736,7 +730,7 @@ def enc_tests(work: Path, db, check, board, machine, ram_lo, ram_hi, probe):
 
 def record_tests(work: Path, db, check, board, machine, ram_lo, ram_hi, probe):
     """11. Measured boot on the nRF51: a signed image asks for a boot record; the
-    app prints it and the test recomputes the bootloader hash from mimiboot.bin and
+    app prints it and the test recomputes the bootloader hash from slyvixen.bin and
     the measurement from that and the image header, as a verifier would."""
     import hashlib
     import re
@@ -755,18 +749,18 @@ def record_tests(work: Path, db, check, board, machine, ram_lo, ram_hi, probe):
     p = work / "rec-app.mimg"
     mbtool("pack", str(elf), "--target", lay["target"], "-o", str(p), "--version", "5.0.0", "--key", str(work / "trusted.key"))
     img = p.read_bytes()
-    flash = flash_image(work, "record", lay["flash_size"], out / "mimiboot.bin", slot["a"]["offset"], img)
+    flash = flash_image(work, "record", lay["flash_size"], out / "slyvixen.bin", slot["a"]["offset"], img)
     o = boot(machine, flash, seconds=5)
     m = re.search(r"rec=([0-9a-f]{8})/([0-9a-f]{8}) loader=([0-9a-f]{64}) meas=([0-9a-f]{64})", o)
-    loader = hashlib.sha256((out / "mimiboot.bin").read_bytes()).digest()
+    loader = hashlib.sha256((out / "slyvixen.bin").read_bytes()).digest()
     meas = hashlib.sha256(b"MimiBoot measure v1\0" + loader + img[:mbt.SIGNED_BYTES]).hexdigest()
     key_id = int.from_bytes(bytes.fromhex((work / "trusted.pub").read_text().split()[0])[:4], "little")
     flags = int(m.group(1), 16) if m else 0
     check(f"{board}: RECORD: the image gets a boot record: signed, hashed, loader measured",
           bool(m) and flags & 0x0B == 0x0B and int(m.group(2), 16) == key_id, o[-1500:])
-    check(f"{board}: RECORD: the loader hash is SHA-256 of mimiboot.bin", bool(m) and m.group(3) == loader.hex(),
+    check(f"{board}: RECORD: the loader hash is SHA-256 of slyvixen.bin", bool(m) and m.group(3) == loader.hex(),
           f"{m.group(3) if m else None} vs {loader.hex()}")
-    check(f"{board}: RECORD: the measurement recomputes from mimiboot.bin and the image header",
+    check(f"{board}: RECORD: the measurement recomputes from slyvixen.bin and the image header",
           bool(m) and m.group(4) == meas, f"{m.group(4) if m else None} vs {meas}")
 
 
@@ -802,7 +796,7 @@ def lms_tests(work: Path, db, check, board, machine, ram_lo, ram_hi, probe):
     a = packed("lms-a", "a", "6.0.0", "lms8")           # W8: the slow kind, checked on the M0
     bad = bytearray(packed("lms-b", "b", "6.0.1", "lms4"))
     bad[mbt.HDR_SIZE + 4 + 400] ^= 0x20
-    flash = flash_image(work, "lms", fsize, out / "mimiboot.bin", slot["a"]["offset"], a)
+    flash = flash_image(work, "lms", fsize, out / "slyvixen.bin", slot["a"]["offset"], a)
     img = bytearray(flash.read_bytes())
     img[slot["b"]["offset"]:slot["b"]["offset"] + len(bad)] = bad
     flash.write_bytes(bytes(img))
@@ -811,8 +805,8 @@ def lms_tests(work: Path, db, check, board, machine, ram_lo, ram_hi, probe):
     check(f"{board}: LMS: the newer one in b, a bit flipped in its signature, is refused", "MU-APP lms-b" not in o, o[-1500:])
 
     up = packed("lms-up", "a", "6.1.0", "lms4")
-    prompt = r"mimiboot(?:\x1b\[0m)?> $"
-    flash2 = flash_image(work, "lms-up", fsize, out / "mimiboot.bin", slot["g"]["offset"], b"")   # empty: the menu
+    prompt = r"slyvixen(?:\x1b\[0m)?> $"
+    flash2 = flash_image(work, "lms-up", fsize, out / "slyvixen.bin", slot["g"]["offset"], b"")   # empty: the menu
     s = QemuSerial(machine, flash2, seconds=120, keep=True)
     notes, done = [], False
     try:
@@ -863,8 +857,8 @@ def revoke_tests(work: Path, db, check, board, machine, ram_lo, ram_hi, probe):
                "--key", str(work / f"{k}.key"))
         images[k] = p.read_bytes()
     id1 = int.from_bytes(bytes.fromhex((work / "img1.pub").read_text().split()[0])[:4], "little")
-    flash = flash_image(work, "revoke", fsize, out / "mimiboot.bin", g["offset"], b"")
-    prompt = r"mimiboot(?:\x1b\[0m)?> $"
+    flash = flash_image(work, "revoke", fsize, out / "slyvixen.bin", g["offset"], b"")
+    prompt = r"slyvixen(?:\x1b\[0m)?> $"
     s = QemuSerial(machine, flash, seconds=60, keep=True)
     answers, notes = [], []
     try:
@@ -933,7 +927,7 @@ def two_stage_tests(work: Path, db, check, board, machine, ram_lo, ram_hi, probe
     def put(img, at, data):
         img[slot[at]["offset"]:slot[at]["offset"] + len(data)] = data
 
-    factory = (out / "mimiboot.bin").read_bytes()
+    factory = (out / "slyvixen.bin").read_bytes()
     s1a_payload = (out / "stage1-s1a.bin").read_bytes()
     s1b_payload = (out / "stage1-s1b.bin").read_bytes()
     elf = build_nrf_app(work, "nrf-2s", slot["g"]["link_native"], ram_lo, ram_hi, probe, store_at=store)
@@ -964,7 +958,7 @@ def two_stage_tests(work: Path, db, check, board, machine, ram_lo, ram_hi, probe
     newer = stage1_image("mimiboot-stage1", s1b_payload, "s1b", "1.1.0")
     wrong = stage1_image("mimiboot-stage1", s1a_payload, "s1b", "1.1.0")        # s1a's build, s1b's header
     ib = id32(s1b_payload)
-    prompt = r"mimiboot(?:\x1b\[0m)?> $"
+    prompt = r"slyvixen(?:\x1b\[0m)?> $"
     upd = flash_with("nrf-2s-update")
     s = QemuSerial(machine, upd, seconds=90, keep=True)
     notes = []
@@ -1052,7 +1046,7 @@ def two_stage_tests(work: Path, db, check, board, machine, ram_lo, ram_hi, probe
     lay2 = json.loads((out2 / "layout.json").read_text())
     if lay2 != lay:
         slot.update({s["name"]: s for s in lay2["slots"]})
-    factory = (out2 / "mimiboot.bin").read_bytes()
+    factory = (out2 / "slyvixen.bin").read_bytes()
     elf = build_nrf_app(work, "nrf-2s-signed", slot["g"]["link_native"], ram_lo, ram_hi, probe, store_at=lay2["floor"]["offset"])
     sg = work / "nrf-2s-signed.mimg"
     mbtool("pack", str(elf), "--target", lay["target"], "-o", str(sg), "--golden", "--version", "1.0.0",
@@ -1092,23 +1086,15 @@ def main():
     mbtool("keygen", "--out", str(work / "trusted"))
     mbtool("keygen", "--out", str(work / "stranger"))
 
-    if not only or "microbit" in only:
+    # the nRF51 by parts, "microbit" for all of them
+    every = not only or "microbit" in only
+    if every or "nrf-basics" in only:
         nrf51_tests(work, db, check)
-    elif any(k in only for k in ("two-stage", "smp", "revoke", "enc", "record", "lms")):     # just cases 7-12 (nRF51)
-        flash = 256 * 1024
-        args = (work, db, check, "microbit", "microbit", 0x20000008, 0x20004000, flash - 4)
-        if "two-stage" in only:
-            two_stage_tests(*args)
-        if "smp" in only:
-            smp_tests(*args, imgtool)
-        if "revoke" in only:
-            revoke_tests(*args)
-        if "enc" in only:
-            enc_tests(*args)
-        if "record" in only:
-            record_tests(*args)
-        if "lms" in only:
-            lms_tests(*args)
+    args = (work, db, check, "microbit", "microbit", 0x20000008, 0x20004000, 256 * 1024 - 4)
+    for part, fn, more in (("two-stage", two_stage_tests, ()), ("smp", smp_tests, (imgtool,)), ("revoke", revoke_tests, ()),
+                           ("enc", enc_tests, ()), ("record", record_tests, ()), ("lms", lms_tests, ())):
+        if every or part in only:
+            fn(*args, *more)
 
     for board in ("netduinoplus2", "stm32vldiscovery"):
         if only and board not in only:
@@ -1128,10 +1114,10 @@ def main():
         lay = json.loads((out / "layout.json").read_text())
         print(f"\n{board}: bootloader {info['flash_used']} B flash, {info['ram_used']} B RAM (+{info['stack']} stack)")
         g = next(s for s in lay["slots"] if s["name"] == "g")
-        boot_bin = out / "mimiboot.bin"
+        boot_bin = out / "slyvixen.bin"
         ram_kb = 4
 
-        # 1. MimiBoot image in golden (signed with the trusted key on the F405)
+        # 1. Slyvixen image in golden (signed with the trusted key on the F405)
         elf = build_app(work, f"{board}-native", g["link_native"], uart, ram_kb)
         mimg = work / f"{board}-native.mimg"
         args = ["pack", str(elf), "--target", lay["target"], "-o", str(mimg), "--golden", "--version", "1.0.0"]
@@ -1139,7 +1125,7 @@ def main():
             args += ["--key", str(work / "trusted.key")]
         mbtool(*args)
         o = boot(machine, flash_image(work, f"{board}-native", lay["flash_size"], boot_bin, g["offset"], mimg.read_bytes()))
-        check(f"{board}: MimiBoot image in golden boots", f"MU-APP {board}-native" in o and "slot=g" in o, o)
+        check(f"{board}: Slyvixen image in golden boots", f"MU-APP {board}-native" in o and "slot=g" in o, o)
         check(f"{board}: VTOR points at the image", f"vtor={g['link_native']:08x}" in o, o)
         check(f"{board}: interrupts enabled at entry (PRIMASK=0)", "primask=00000000" in o, o)
 
@@ -1152,7 +1138,7 @@ def main():
         # 3. break-in: a key right after reset opens the menu instead of booting
         o = boot(machine, flash_image(work, f"{board}-native", lay["flash_size"], boot_bin, g["offset"], mimg.read_bytes()),
                  seconds=3.0, keys=b" ")
-        check(f"{board}: UART break-in opens the menu", "MimiBoot" in o and "MU-APP" not in o, o)
+        check(f"{board}: UART break-in opens the menu", "Slyvixen" in o and "MU-APP" not in o, o)
 
         if board != "netduinoplus2":
             continue
@@ -1172,7 +1158,7 @@ def main():
         check(f"{board}: raw firmware at the slot start boots", "MU-APP raw" in o and f"vtor={g['link_raw']:08x}" in o, o)
 
         # 6. an app using the client library: knows its slot, takes the handoff
-        celf = build_client_app(work, cfg, g["link_native"], uart, out / "mimiboot_config.h")
+        celf = build_client_app(work, cfg, g["link_native"], uart, out / "slyvixen_config.h")
         cimg = work / "client.mimg"
         mbtool("pack", str(celf), "--target", lay["target"], "-o", str(cimg), "--golden", "--key", str(work / "trusted.key"))
         o = boot(machine, flash_image(work, "client", lay["flash_size"], boot_bin, g["offset"], cimg.read_bytes()))
@@ -1200,7 +1186,7 @@ def main():
         for keyname, want in (("p256", True), ("p256-stranger", False)):
             eimg = work / f"{keyname}.mimg"
             mbtool("pack", str(elf), "--target", lay["target"], "-o", str(eimg), "--golden", "--key", str(work / f"{keyname}.key"))
-            o = boot(machine, flash_image(work, f"ecdsa-{keyname}", lay["flash_size"], out_ec / "mimiboot.bin", g["offset"],
+            o = boot(machine, flash_image(work, f"ecdsa-{keyname}", lay["flash_size"], out_ec / "slyvixen.bin", g["offset"],
                                           eimg.read_bytes()))
             if want:
                 check(f"{board}: ECDSA P-256 signed image boots (signatures required)", f"MU-APP {board}-native" in o, o)
@@ -1224,11 +1210,11 @@ def main():
         e2 = build_app(work, "two-stage", g2["link_native"], uart, ram_kb)
         i2 = work / "two-stage.mimg"
         mbtool("pack", str(e2), "--target", lay_2s["target"], "-o", str(i2), "--golden")
-        o = boot(machine, flash_image(work, "two-stage", lay_2s["flash_size"], out_2s / "mimiboot.bin", g2["offset"],
+        o = boot(machine, flash_image(work, "two-stage", lay_2s["flash_size"], out_2s / "slyvixen.bin", g2["offset"],
                                       i2.read_bytes()))
         check(f"{board}: TWO_STAGE: stage 0 -> stage 1 (VTOR) -> app", "MU-APP two-stage" in o and
               f"vtor={0x08000000 + g2['offset'] + 0x1000:08x}" in o, o)
-        o = boot(machine, flash_image(work, "two-stage-menu", lay_2s["flash_size"], out_2s / "mimiboot.bin", g2["offset"],
+        o = boot(machine, flash_image(work, "two-stage-menu", lay_2s["flash_size"], out_2s / "slyvixen.bin", g2["offset"],
                                       i2.read_bytes()), seconds=3.0, keys=b" ")
         check(f"{board}: TWO_STAGE: stage 1's console runs (break-in, 'stage 1 from s1a')",
               "stage 1 from s1a" in o and "MU-APP" not in o, o)
@@ -1256,19 +1242,19 @@ def main():
         cfg.set("REQUIRE_SIGNATURE", True)
         out2 = work / f"{board}-mcuboot-build"
         mubuild.build(cfg, out2, log=lambda *a: None)
-        o = boot(machine, flash_image(work, "mcuboot", lay["flash_size"], out2 / "mimiboot.bin", g["offset"],
+        o = boot(machine, flash_image(work, "mcuboot", lay["flash_size"], out2 / "slyvixen.bin", g["offset"],
                                       signed.read_bytes()))
         check(f"{board}: imgtool-signed Zephyr/MCUboot image boots (signature required)",
               "MU-APP mcuboot" in o and f"vtor={g['link_mcuboot']:08x}" in o, o)
         tampered = bytearray(signed.read_bytes())
         tampered[0x200 + 64] ^= 0x01
-        o = boot(machine, flash_image(work, "mcuboot-bad", lay["flash_size"], out2 / "mimiboot.bin", g["offset"],
+        o = boot(machine, flash_image(work, "mcuboot-bad", lay["flash_size"], out2 / "slyvixen.bin", g["offset"],
                                       bytes(tampered)))
         check(f"{board}: tampered MCUboot image is refused", "MU-APP" not in o and "nothing bootable" in o, o)
         unsigned = work / "mcuboot.unsigned.bin"
         run([imgtool, "sign", "--header-size", "0x200", "--pad-header", "--align", "8", "--version", "1.2.3",
              "--slot-size", hex(g["size"]), mc_bin, unsigned])
-        o = boot(machine, flash_image(work, "mcuboot-unsigned", lay["flash_size"], out2 / "mimiboot.bin", g["offset"],
+        o = boot(machine, flash_image(work, "mcuboot-unsigned", lay["flash_size"], out2 / "slyvixen.bin", g["offset"],
                                       unsigned.read_bytes()))
         check(f"{board}: unsigned MCUboot image refused when signatures are required", "MU-APP" not in o and "nothing bootable" in o, o)
 
@@ -1288,7 +1274,7 @@ def main():
         cfg.set("ECDSA", True)
         out3 = work / f"{board}-mcuboot-ecdsa-build"
         mubuild.build(cfg, out3, log=lambda *a: None)
-        o = boot(machine, flash_image(work, "mcuboot-ecdsa", lay["flash_size"], out3 / "mimiboot.bin", g["offset"],
+        o = boot(machine, flash_image(work, "mcuboot-ecdsa", lay["flash_size"], out3 / "slyvixen.bin", g["offset"],
                                       ecsigned.read_bytes()))
         check(f"{board}: imgtool ECDSA P-256 Zephyr/MCUboot image boots (signature required)", "MU-APP mcuboot" in o, o)
 

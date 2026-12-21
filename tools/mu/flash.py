@@ -75,7 +75,7 @@ def plan(cfg: Config, out: Path, tool: str | None = None, interface: str | None 
         part = cfg.t.get("avrdude_part") or ("m" + mcu.removeprefix("atmega") if mcu.startswith("atmega") else mcu)
         cmd = [found, "-c", programmer, "-p", part] + (["-P", port] if port else []) + \
               (["-b", "19200"] if programmer == "stk500v1" else [])
-        cmd += ["-U", f"flash:w:{(out / 'mimiboot-lite.hex').as_posix()}:i"]
+        cmd += ["-U", f"flash:w:{(out / 'slyvixen-micro.hex').as_posix()}:i"]
         if fuses:
             for name, val in (info.get("fuse") or {}).items():
                 cmd += ["-U", f"{name}:w:0x{val:02X}:m"]
@@ -88,7 +88,7 @@ def plan(cfg: Config, out: Path, tool: str | None = None, interface: str | None 
         return found, [[found, "load", "-x", "-f", (out / uf2).as_posix()]]
 
     # bare-metal Cortex-M: the bootloader (hex: it carries its addresses), then the image if any
-    hexf = out / "mimiboot.hex"
+    hexf = out / "slyvixen.hex"
     lay = json.loads((out / "layout.json").read_text()) if (out / "layout.json").exists() else None
     extra = None
     if image:

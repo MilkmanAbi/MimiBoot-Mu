@@ -5,7 +5,7 @@
 [family]
 openocd = "at91samdXX"                 # mu flash: OpenOCD target/<this>.cfg
 maker = "microchip"
-core = "komorebi"
+core = "full"
 build = "mcu"
 vendor = "samd"
 cpu = "cortex-m0plus"

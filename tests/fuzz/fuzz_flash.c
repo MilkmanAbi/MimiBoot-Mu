@@ -2,9 +2,9 @@
  * Fuzz target: whatever is in flash, the boot decision must not crash, read
  * out of bounds or boot something it shouldn't parse. The input fills, in
  * order: the boot log, the config copies, the start of slots a, b and golden
- * (header sector + some payload: MimiBoot headers, MCUboot headers and TLVs),
+ * (header sector + some payload: Slyvixen headers, MCUboot headers and TLVs),
  * and the protected store; what it doesn't reach stays erased.
- * Byte 0: bit 0 fix up the CRCs of MimiBoot headers and log records (so the
+ * Byte 0: bit 0 fix up the CRCs of Slyvixen headers and log records (so the
  * fuzzer gets past them), bit 1 signatures required, bit 2 two-stage layout
  * (slots c/d become stage-1 copies, stage 0's choice runs too), bit 3 the
  * store as two units, then a floor raise and a counted entry (which compact a

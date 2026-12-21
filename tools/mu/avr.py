@@ -1,4 +1,4 @@
-"""AVR (Lite core) builds: pick the smallest boot section the build fits in."""
+"""AVR (micro kernel) builds: pick the smallest boot section the build fits in."""
 from __future__ import annotations
 
 import json
@@ -41,11 +41,11 @@ def build_avr(cfg: Config, out: Path, log=print) -> dict:
         then, or a build too big for any section would stop at an overlap instead of saying so"""
         hdr = out / "mu_config.h"
         hdr.write_text(gen.avr_header(cfg, boot))
-        elf = out / "mimiboot-lite.elf"
+        elf = out / "slyvixen-micro.elf"
         cmd = [gcc, f"-mmcu={mcu}", f"-DF_CPU={f_cpu}UL", *CFLAGS,
                "-include", hdr.as_posix(), "-I.", "-Iinclude", "-Iarch/avr/include", *srcs,
                "-nostartfiles", "-Wl,--gc-sections",
-               f"-Wl,--section-start=.text=0x{flash - boot:x}", f"-Wl,-Map={(out / 'mimiboot-lite.map').as_posix()}"]
+               f"-Wl,--section-start=.text=0x{flash - boot:x}", f"-Wl,-Map={(out / 'slyvixen-micro.map').as_posix()}"]
         if api:
             cmd += ["-Wl,-u,sly_micro_api_table"] + ([] if measure else [f"-Wl,--section-start=.mu_api=0x{flash - 8:x}"])
         cmd += ["-o", elf]
@@ -62,7 +62,7 @@ def build_avr(cfg: Config, out: Path, log=print) -> dict:
     text = _sizes(gcc, elf)["sections"].get(".text", 0)
     if text + (8 if api else 0) > boot:
         raise BuildError("relinked build grew past its section")
-    _run([_tool(gcc, "objcopy"), "-O", "ihex", "-R", ".eeprom", elf, out / "mimiboot-lite.hex"])
+    _run([_tool(gcc, "objcopy"), "-O", "ihex", "-R", ".eeprom", elf, out / "slyvixen-micro.hex"])
     bootsz = len(sizes) - 1 - sizes.index(boot)             # largest section = 0b00
     fname, fbase = FUSE.get(mcu, ("hfuse", 0xD8))
     fuse = fbase | (bootsz << 1)
@@ -75,13 +75,13 @@ def build_avr(cfg: Config, out: Path, log=print) -> dict:
         notes.append("the Uno's stock fuses reserve 512 bytes: this build needs the fuse change above, written "
                      "once with an ISP programmer (avrdude -c usbasp ... -U hfuse:w:0x%02X:m)" % fuse)
     (out / "boards.txt").write_text(
-        f"# MimiBoot-Mu Lite for {t.name}: add to your boards.txt (or a hardware/ folder of your own)\n"
-        f"mimiboot_{t.name.replace('-', '_')}.name=MimiBoot-Mu {t.title}\n"
-        f"mimiboot_{t.name.replace('-', '_')}.upload.protocol=arduino\n"
-        f"mimiboot_{t.name.replace('-', '_')}.upload.speed={baud}\n"
-        f"mimiboot_{t.name.replace('-', '_')}.upload.maximum_size={app_max}\n"
-        f"mimiboot_{t.name.replace('-', '_')}.bootloader.{'extended' if fname == 'efuse' else 'high'}_fuses=0x{fuse:02X}\n"
-        f"mimiboot_{t.name.replace('-', '_')}.bootloader.file=mimiboot/mimiboot-lite.hex\n")
+        f"# Slyvixen micro for {t.name}: add to your boards.txt (or a hardware/ folder of your own)\n"
+        f"slyvixen_{t.name.replace('-', '_')}.name=Slyvixen {t.title}\n"
+        f"slyvixen_{t.name.replace('-', '_')}.upload.protocol=arduino\n"
+        f"slyvixen_{t.name.replace('-', '_')}.upload.speed={baud}\n"
+        f"slyvixen_{t.name.replace('-', '_')}.upload.maximum_size={app_max}\n"
+        f"slyvixen_{t.name.replace('-', '_')}.bootloader.{'extended' if fname == 'efuse' else 'high'}_fuses=0x{fuse:02X}\n"
+        f"slyvixen_{t.name.replace('-', '_')}.bootloader.file=slyvixen/slyvixen-micro.hex\n")
     ld = [f"-Wl,--section-start=.text=0x{flash - boot:x}"]
     if api:
         ld += [f"-Wl,--section-start=.mu_api=0x{flash - 8:x}", "-Wl,-u,sly_micro_api_table"]
@@ -89,10 +89,10 @@ def build_avr(cfg: Config, out: Path, log=print) -> dict:
               "headers": ["include/slyvixen/micro.h", "include/sly/micro.h", "arch/avr/include/sly/arch.h"],
               "cflags": [f"-mmcu={mcu}", f"-DF_CPU={f_cpu}UL", *CFLAGS, "-Iarch/avr/include"],
               "include": "mu_config.h", "ldflags": ["-nostartfiles", "-Wl,--gc-sections", *ld],
-              "config": "mu_config.h", "target": "mimiboot-lite", "hex_args": ["-R", ".eeprom"]}
-    info = {"board": t.name, "core": "lite", "build": "avr", "flash_used": text + (8 if api else 0), "flash_region": boot,
+              "config": "mu_config.h", "target": "slyvixen-micro", "hex_args": ["-R", ".eeprom"]}
+    info = {"board": t.name, "core": "micro", "build": "avr", "flash_used": text + (8 if api else 0), "flash_region": boot,
             "boot_start": flash - boot, "bootsz": bootsz, "fuse": {fname: fuse},
             "features": {o.id: cfg.effective(o.id) for o in cfg.options()},
-            "files": ["mimiboot-lite.hex", "mimiboot-lite.elf", "boards.txt"], "notes": notes, "recipe": recipe}
+            "files": ["slyvixen-micro.hex", "slyvixen-micro.elf", "boards.txt"], "notes": notes, "recipe": recipe}
     (out / "build-info.json").write_text(json.dumps(info, indent=2, default=str) + "\n")
     return info

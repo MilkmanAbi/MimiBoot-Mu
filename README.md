@@ -8,8 +8,10 @@ Slyvixen grows out of MimiBoot-Mu. Its 32-bit core (Komorebi) and its 1–2 KB
 AVR core (Lite) now live in one tree: the 32-bit kernel, and a micro kernel
 for boot regions of a few KB, sharing the drivers, the build and the formats.
 Everything MimiBoot-Mu does still works the same way, with the same image,
-log and handoff formats, so its tools and images keep working. What it does
-is described in [docs/MimiBoot-Mu.md](docs/MimiBoot-Mu.md).
+log and handoff formats, so its tools and images keep working. That is why a
+few strings in the code still say MimiBoot: they are part of what gets signed
+or sent. What it does is described in
+[docs/MimiBoot-Mu.md](docs/MimiBoot-Mu.md), MimiBoot-Mu's own README.
 
 This is a research project, not a product.
 

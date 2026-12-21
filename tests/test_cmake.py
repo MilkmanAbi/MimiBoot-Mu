@@ -54,7 +54,7 @@ def one(generator: str, work: Path):
     rc, out = run(["cmake", "--build", b])
     check("build: bootloader and app", rc == 0 and "Slyvixen bootloader boot" in out and (b / "hello.mimg").exists(), out)
     boot_dir = b / "boot"
-    for f in ("mimiboot.bin", "build-info.json", "sly_config.cmake", "config.json", "build.d", "compile_commands.json"):
+    for f in ("slyvixen.bin", "build-info.json", "sly_config.cmake", "config.json", "build.d", "compile_commands.json"):
         check(f"boot/{f}", (boot_dir / f).exists())
     check("hello.mimg", (b / "hello.mimg").exists())
     rc, info = run([sys.executable, ROOT / "tools/mbtool.py", "info", b / "hello.mimg"])
@@ -77,7 +77,7 @@ def one(generator: str, work: Path):
     # boot it: the bootloader at 0, the app at slot a
     lay = json.loads((boot_dir / "layout.json").read_text())
     slot = next(s for s in lay["slots"] if s["name"] == "a")
-    flash = test_qemu.flash_image(b, "cmake", lay["flash_size"], boot_dir / "mimiboot.bin", slot["offset"],
+    flash = test_qemu.flash_image(b, "cmake", lay["flash_size"], boot_dir / "slyvixen.bin", slot["offset"],
                                   (b / "hello.mimg").read_bytes())
     out = test_qemu.boot("netduinoplus2", flash, seconds=4)
     check("QEMU: the bootloader starts the CMake-built app from slot a",

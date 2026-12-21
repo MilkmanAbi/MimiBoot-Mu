@@ -1,5 +1,5 @@
 /*
- * MimiBoot-Mu - STM32 peripherals the bootloader needs: reset cause, clock,
+ * Slyvixen - STM32 peripherals the bootloader needs: reset cause, clock,
  * GPIO for the UART / LED / button, UART, independent watchdog.
  *
  * The bootloader runs on the reset clock (HSI/MSI): no PLL, no flash wait

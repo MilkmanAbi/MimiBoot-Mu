@@ -117,9 +117,9 @@ function(slyvixen_bootloader name)
     list(APPEND byproducts "${out}/app-slot-${s}.ld")
   endforeach()
   if(build_kind STREQUAL "avr")
-    list(APPEND byproducts "${out}/mimiboot-lite.hex" "${out}/mimiboot-lite.elf")
+    list(APPEND byproducts "${out}/slyvixen-micro.hex" "${out}/slyvixen-micro.elf")
   elseif(build_kind STREQUAL "mcu")
-    list(APPEND byproducts "${out}/mimiboot.bin" "${out}/mimiboot.hex")
+    list(APPEND byproducts "${out}/slyvixen.bin" "${out}/slyvixen.hex")
   endif()
   add_custom_command(
     OUTPUT "${out}/build-info.json"

@@ -1,5 +1,5 @@
 /*
- * MimiBoot - two-stage builds: stage 0 picks a stage 1, stage 1 confirms itself
+ * Slyvixen - two-stage builds: stage 0 picks a stage 1, stage 1 confirms itself
  *
  * Flash, in a two-stage build:
  *

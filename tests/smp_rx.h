@@ -1,10 +1,10 @@
 /*
- * MimiBoot host tests: the SMP replies in the simulator's console output,
+ * Slyvixen host tests: the SMP replies in the simulator's console output,
  * decoded (base64, length, CRC-16/XMODEM) into header + CBOR. Shared by
- * test_mimiboot.c and test_auth.c.
+ * test_kernel.c and test_auth.c.
  */
-#ifndef MIMIBOOT_TEST_SMP_RX_H
-#define MIMIBOOT_TEST_SMP_RX_H
+#ifndef SLYVIXEN_TEST_SMP_RX_H
+#define SLYVIXEN_TEST_SMP_RX_H
 
 #include "tests/sim_port.h"
 #include <string.h>

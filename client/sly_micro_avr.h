@@ -1,8 +1,8 @@
 /*
- * MimiBoot-Mu Lite - app side (AVR). Header only: #include "sly_micro_avr.h"
- * (compile with -I<MimiBoot-Ext>/client -I<MimiBoot-Ext>/lite).
+ * Slyvixen micro - app side (AVR). Header only: #include "sly_micro_avr.h"
+ * (compile with -I<slyvixen>/client -I<slyvixen>/include).
  *
- *   sly_micro_handoff_t h = sly_micro_handoff();     // did MimiBoot start us? why did we reset?
+ *   sly_micro_handoff_t h = sly_micro_handoff();     // did Slyvixen start us? why did we reset?
  *   if (h.flags & SLY_MICRO_HF_TRIAL) sly_micro_confirm();   // trial boots: "this build works"
  *   sly_micro_enter_bootloader();             // reboot and wait for an upload
  *   sly_micro_reboot();                       // plain reboot
@@ -35,7 +35,7 @@
 #define SLY_MICRO_STAGE_MAX    (SLY_MICRO_BOOT_START - SLY_MICRO_STAGE_BASE)
 
 typedef struct {
-    uint8_t by_mimiboot;    /* 1: started by MimiBoot-Mu */
+    uint8_t by_loader;    /* 1: started by Slyvixen */
     uint8_t mcusr;          /* reset cause bits (PORF, EXTRF, BORF, WDRF) */
     uint8_t flags;          /* SLY_MICRO_HF_* */
 } sly_micro_handoff_t;
@@ -43,9 +43,9 @@ typedef struct {
 /* Read once, early: nothing in the C runtime touches GPIOR0..2. */
 static inline sly_micro_handoff_t sly_micro_handoff(void) {
     sly_micro_handoff_t h;
-    h.by_mimiboot = GPIOR0 == SLY_MICRO_HANDOFF_SIG;
-    h.mcusr = h.by_mimiboot ? GPIOR1 : 0;
-    h.flags = h.by_mimiboot ? GPIOR2 : 0;
+    h.by_loader = GPIOR0 == SLY_MICRO_HANDOFF_SIG;
+    h.mcusr = h.by_loader ? GPIOR1 : 0;
+    h.flags = h.by_loader ? GPIOR2 : 0;
     return h;
 }
 

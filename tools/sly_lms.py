@@ -211,7 +211,7 @@ def from_hss_signature(sig):
 
 
 def key_id(pub):
-    """MimiBoot's key id for an LMS key: the first 4 bytes of I, little-endian (the type codes
+    """Slyvixen's key id for an LMS key: the first 4 bytes of I, little-endian (the type codes
     at the front are the same for every key)"""
     return struct.unpack("<I", pub[8:12])[0]
 
@@ -268,7 +268,7 @@ class PrivateKey:
         self.path = path
         d = json.load(open(path))
         if d.get("kind") != "mimiboot-lms-private" or d.get("version") != 1:
-            raise ValueError("%s: not a MimiBoot LMS private key" % path)
+            raise ValueError("%s: not a Slyvixen LMS private key" % path)
         self.lt, self.ot = d["lms_type"], d["ots_type"]
         self.I, self.seed = bytes.fromhex(d["I"]), bytes.fromhex(d["seed"])
         self.next = d["next"]

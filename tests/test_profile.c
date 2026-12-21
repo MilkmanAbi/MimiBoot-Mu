@@ -166,7 +166,7 @@ int main(void) {
     put_native(SLY_SLOT_A, 9, SLY_VERSION(2, 0, 0));
     CHECK(sim_power_on() == SIM_BOOTED && sim.booted_slot == SLY_SLOT_A, "update in A (slot %d)", sim.booted_slot);
     // never confirmed: with trials it is rolled back after CONFIG_TRIES boots,
-    // without them it stays (firmware that doesn't know about MimiBoot)
+    // without them it stays (firmware that doesn't know about Slyvixen)
     for (int i = 0; i < CONFIG_TRIES + 1; i++) sim_power_on();
     CHECK(sim.outcome == SIM_BOOTED && sim.booted_slot == (CONFIG_AB_TRIAL ? SLY_SLOT_GOLDEN : SLY_SLOT_A),
           "unconfirmed update after %d boots: slot %d", CONFIG_TRIES + 1, sim.booted_slot);

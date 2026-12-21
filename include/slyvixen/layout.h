@@ -1,5 +1,5 @@
 /*
- * MimiBoot - flash layout
+ * Slyvixen - flash layout
  *
  * Offsets from the start of flash, all sector aligned. Slot roles:
  *   AB      slots 0 and 1: the update pair (trial boots, rollback)
@@ -9,7 +9,7 @@
  *
  * Default for a 16 MB part (Waveshare RP2350-LCD-1.28):
  *
- *   0x000000  240 KB  MimiBoot (room for a universal Arm + RISC-V build)
+ *   0x000000  240 KB  Slyvixen (room for a universal Arm + RISC-V build)
  *   0x03C000    8 KB  boot control log (2 sectors)
  *   0x03E000    8 KB  boot config (2 sectors)
  *   0x040000    2 MB  slot A
@@ -19,8 +19,8 @@
  *   0x740000    2 MB  slot D
  *   0x940000  6.75 MB data: the OS's (e.g. settings in the last sector)
  */
-#ifndef MIMIBOOT_LAYOUT_H
-#define MIMIBOOT_LAYOUT_H
+#ifndef SLYVIXEN_LAYOUT_H
+#define SLYVIXEN_LAYOUT_H
 
 #include <stdint.h>
 

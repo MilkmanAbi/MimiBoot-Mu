@@ -1,9 +1,9 @@
-# MimiBoot-Mu options
+# Slyvixen options
 
 Generated from the Kconfig tree by `python muconfigurator.py docs`; don't edit by hand.
 Set options in the TUI (`python muconfigurator.py`) or with `python muconfigurator.py set ID=value`.
 
-**Cost** is the flash a feature adds when it is on, measured by building a reference board with its defaults and again with that one option flipped: nucleo-f411re (mcu, default build 35.7 KB), uno (avr, default build 1.6 KB). Other chips differ a little (Cortex-M0 code is larger).
+**Cost** is the flash a feature adds when it is on, measured by building a reference board with its defaults and again with that one option flipped: nucleo-f411re (mcu, default build 35.8 KB), uno (avr, default build 1.6 KB). Other chips differ a little (Cortex-M0 code is larger).
 
 ## Presets
 
@@ -40,11 +40,11 @@ More images to boot from menu/config entries: a test build, a second OS, a facto
 
 ### `AB_TRIAL`: Updates must confirm (trial boots + automatic rollback)
 
-default **on**; off on STM32/nRF/SAMD; needs `LAYOUT!=single`; cost ~32 B on nucleo-f411re. (full core)
+default **on**; off on STM32/nRF/SAMD; needs `LAYOUT!=single`; cost ~16 B on nucleo-f411re. (full core)
 
 A new A/B image gets a few boots to call sly_client_confirm(); if it doesn't, the bootloader goes back to the previous good image.
 
-Off: new images are trusted once their checks pass (right for stock Zephyr, FreeRTOS, Arduino firmware that knows nothing about MimiBoot).
+Off: new images are trusted once their checks pass (right for stock Zephyr, FreeRTOS, Arduino firmware that knows nothing about Slyvixen).
 
 Off by default on bare-metal MCUs. The console's 'confirm' command confirms by hand.
 
@@ -78,7 +78,7 @@ C macro: `CONFIG_TRIAL_MS`
 
 ### `CRASH_GUARD`: Crash-loop guard
 
-default **on**; needs `LAYOUT!=single`; cost ~128 B on nucleo-f411re. (full core)
+default **on**; needs `LAYOUT!=single`; cost ~144 B on nucleo-f411re. (full core)
 
 After several watchdog resets in a row of a confirmed image, boot the other good image (or golden) instead. Needs somewhere to fall back to, so not with a single slot.
 
@@ -102,9 +102,9 @@ Zephyr apps get it as storage_partition in zephyr-partitions.overlay, the label 
 
 ## Image formats
 
-What a slot may contain: MimiBoot's own images, Zephyr / MCUboot images, plain firmware binaries, images that run from RAM.
+What a slot may contain: Slyvixen's own images, Zephyr / MCUboot images, plain firmware binaries, images that run from RAM.
 
-### `IMG_NATIVE`: MimiBoot images (mbtool pack)
+### `IMG_NATIVE`: Slyvixen images (mbtool pack)
 
 default **on**. (full core)
 
@@ -122,13 +122,13 @@ The SHA-256 TLV is checked like any image hash; an ED25519 TLV is checked agains
 
 MuConfigurator writes a devicetree overlay (zephyr-partitions.overlay) so the Zephyr app links at the right slot.
 
-A Zephyr app confirms itself MCUboot's way (boot_write_img_confirmed(), the image_ok flag in the slot's trailer): MimiBoot honours that. mcumgr uploads work with SMP (Console menu). Not supported: images stored encrypted in their slot (ENCRYPTED_IMAGES decrypts on the way in instead), 'pure' signatures, MCUboot swap modes.
+A Zephyr app confirms itself MCUboot's way (boot_write_img_confirmed(), the image_ok flag in the slot's trailer): Slyvixen honours that. mcumgr uploads work with SMP (Console menu). Not supported: images stored encrypted in their slot (ENCRYPTED_IMAGES decrypts on the way in instead), 'pure' signatures, MCUboot swap modes.
 
 C macro: `CONFIG_IMG_MCUBOOT`
 
 ### `IMG_RAW`: Raw firmware (FreeRTOS, bare metal, Arduino .bin)
 
-default **off**; cost ~356 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
+default **off**; cost ~340 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
 
 Boot a plain .bin whose vector table sits at the very start of a slot (link the firmware at the slot address).
 
@@ -140,7 +140,7 @@ C macro: `CONFIG_IMG_RAW`
 
 ### `RAM_IMAGES`: RAM images
 
-default **on**; cost ~464 B on nucleo-f411re. (full core)
+default **on**; cost ~480 B on nucleo-f411re. (full core)
 
 Images that are copied to RAM, checked there and started there, and the console's 'ramboot' (try an image without touching flash). The RP2040 port needs this (it can't remap XIP slots).
 
@@ -158,7 +158,7 @@ every-boot: SHA-256 of the whole payload before every start (catches flash corru
 
 once: the first boot of a new image hashes it and records that in the boot log; later boots only check the header. Faster boots; corruption that happens later goes unnoticed.
 
-never: header checks only. Images uploaded through MimiBoot (mbtool, the client library) are still hashed before their header is written; images written with a debugger are never checked. Fastest; for when something else guarantees the flash.
+never: header checks only. Images uploaded through Slyvixen (mbtool, the client library) are still hashed before their header is written; images written with a debugger are never checked. Fastest; for when something else guarantees the flash.
 
 'Refuse unsigned images' needs every-boot.
 
@@ -176,7 +176,7 @@ C macro: `CONFIG_SIGNATURES`
 
 default **off**; needs `SIGNATURES`; cost ~3.6 KB on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
 
-Also accept images signed with ECDSA P-256: MimiBoot images signed with a P-256 key (mbtool keygen --type p256, then pack --key) and Zephyr/MCUboot images signed by imgtool with an ecdsa-p256 key (the ECDSA_SIG TLV). P-256 is on the EU's agreed-mechanisms list; Ed25519 isn't (it is recommended by ETSI TS 119 312).
+Also accept images signed with ECDSA P-256: Slyvixen images signed with a P-256 key (mbtool keygen --type p256, then pack --key) and Zephyr/MCUboot images signed by imgtool with an ecdsa-p256 key (the ECDSA_SIG TLV). P-256 is on the EU's agreed-mechanisms list; Ed25519 isn't (it is recommended by ETSI TS 119 312).
 
 Put the P-256 public keys (128 hex digits) in the KEYS file next to any Ed25519 ones. The arithmetic is micro-ecc v1.2 (BSD), about 5 KB; a check takes longer than Ed25519 on the small cores.
 
@@ -204,7 +204,7 @@ C macro: `CONFIG_REQUIRE_SIGNATURE`
 
 default ****; needs `SIGNATURES` or `LMS`. (full core)
 
-A text file with one public key per line: Ed25519 (64 hex digits, what mbtool keygen writes to keys/mimiboot.pub), P-256 (128, with ECDSA on) or LMS (112, with LMS on). Enter a path; quotes are fine.
+A text file with one public key per line: Ed25519 (64 hex digits, what mbtool keygen writes to keys/slyvixen.pub), P-256 (128, with ECDSA on) or LMS (112, with LMS on). Enter a path; quotes are fine.
 
 ### `REVOKE_KEYS`: Key revocation keys file (who may revoke a signing key)
 
@@ -216,7 +216,7 @@ Ed25519 public keys (one per line) whose statements make the board stop trusting
 
 default **off**; needs `RECV`. (full core; builds: STM32/nRF/SAMD)
 
-Images can travel encrypted: 'mbtool pack --encrypt <board.pub>' (or imgtool's ECIES-X25519 key envelope, the same format) encrypts the payload with a fresh AES key and wraps that key for the board. MimiBoot decrypts while the image comes in over the console or SMP, so slots hold plaintext, as MCUboot's primary slot does: this keeps update files and the link private, not the chip's flash. The hash and signature cover the plaintext. Apps can't install encrypted images through the client library (the key stays in the bootloader).
+Images can travel encrypted: 'mbtool pack --encrypt <board.pub>' (or imgtool's ECIES-X25519 key envelope, the same format) encrypts the payload with a fresh AES key and wraps that key for the board. Slyvixen decrypts while the image comes in over the console or SMP, so slots hold plaintext, as MCUboot's primary slot does: this keeps update files and the link private, not the chip's flash. The hash and signature cover the plaintext. Apps can't install encrypted images through the client library (the key stays in the bootloader).
 
 The decryption key is compiled in (ENC_KEY): every board built from the binary shares it, and it is only as safe as the bootloader's flash. Lock the debug port (DEBUG_LOCK on nRF, read protection from 'mbtool provision' elsewhere), and don't leave the 'md' memory dump open to anyone (SHELL_DIAG needs CONSOLE_AUTH here). On a Cortex-M3 (STM32F1/F2) the key check's timing depends on the key (its multiplies end early on small numbers), so there CONSOLE_AUTH is required. About 3.5 KB of code (AES, X25519, HMAC/HKDF), 0.5 KB of RAM.
 
@@ -224,9 +224,9 @@ C macro: `CONFIG_ENCRYPTED_IMAGES`
 
 ### `BOOT_RECORD`: Boot record for the app (measured boot)
 
-default **off**; cost ~324 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
+default **off**; cost ~308 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
 
-Right before starting an image that asks for it (an SLY_BOOT_RECORD_BUFFER in its RAM, see mimiboot/sly_record.h), MimiBoot writes what held on this boot: signature verified and with which key, payload hashed, trial or not, the rollback floor, the payload hash, the SHA-256 of the bootloader's own image and a measurement binding the two with the image header. A server that knows both builds can recompute the measurement. It is a report the image can pass on, not attestation: nothing in it is signed by the device. Costs about 0.4 KB, and hashing the bootloader takes a few milliseconds on each boot of an image that asks.
+Right before starting an image that asks for it (an SLY_BOOT_RECORD_BUFFER in its RAM, see slyvixen/record.h), Slyvixen writes what held on this boot: signature verified and with which key, payload hashed, trial or not, the rollback floor, the payload hash, the SHA-256 of the bootloader's own image and a measurement binding the two with the image header. A server that knows both builds can recompute the measurement. It is a report the image can pass on, not attestation: nothing in it is signed by the device. Costs about 0.4 KB, and hashing the bootloader takes a few milliseconds on each boot of an image that asks.
 
 C macro: `CONFIG_BOOT_RECORD`
 
@@ -288,7 +288,7 @@ C macro: `CONFIG_BOOT_LOCK`
 
 default **on**; needs `BOOT_LOCK`, `LAYOUT=ab+golden`. (full core; builds: STM32/nRF/SAMD)
 
-With the bootloader's flash lock on, also write-protect the golden slot until reset, so a compromised app can't erase or replace the image the board falls back to. A new golden image is still installed through MimiBoot itself (console 'recv g force', mbtool), which runs before the lock; the app library can no longer write it.
+With the bootloader's flash lock on, also write-protect the golden slot until reset, so a compromised app can't erase or replace the image the board falls back to. A new golden image is still installed through Slyvixen itself (console 'recv g force', mbtool), which runs before the lock; the app library can no longer write it.
 
 C macro: `CONFIG_LOCK_GOLDEN`
 
@@ -368,7 +368,7 @@ C macro: `CONFIG_RECV`
 
 default **off**; needs `RECV`; cost ~5.7 KB on nucleo-f411re. (full core)
 
-Speak the Simple Management Protocol on the console's UART, the subset MCUboot's serial recovery offers: image list, upload, test/confirm, erase, reset, echo, MCUmgr parameters. mcumgr, smpmgr, AuTerm and smpclient can then update the board: MimiBoot images and imgtool-signed Zephyr images alike. Open the console first (button, a key right after reset, or the app's request); SMP lines and the menu share the UART.
+Speak the Simple Management Protocol on the console's UART, the subset MCUboot's serial recovery offers: image list, upload, test/confirm, erase, reset, echo, MCUmgr parameters. mcumgr, smpmgr, AuTerm and smpclient can then update the board: Slyvixen images and imgtool-signed Zephyr images alike. Open the console first (button, a key right after reset, or the app's request); SMP lines and the menu share the UART.
 
 "image" 0 means the A/B slot an update goes to, "image" N the Nth slot (as in MCUboot's direct upload). Golden is never written over SMP. With CONSOLE_AUTH, writes need the console unlocked. About 4 KB of code and SMP_BUF + 1.5 KB of RAM.
 
@@ -450,15 +450,15 @@ default **on**; needs `HANDOFF`; cost ~1.2 KB on nucleo-f411re. (full core)
 
 The started image gets more in its handoff (v2): what this bootloader was built with, how the previous run ended (a reboot, an update, a power-off, a panic with its message and address, the watchdog), trial state, how long the boot took, and random bytes for its RNG where the chip has one.
 
-And before it resets, the running OS can leave a note in its handoff buffer: why it is resetting (a reboot, an update, a power-off, a panic with a message and an address) and what to boot next (the menu, an entry, a slot, flash mode). MimiBoot reads it first thing, uses it once, and hands "how the last run ended" to the next boot. Nothing is written to flash, so an OS can reboot into the menu as often as it likes. A panic noted here counts as a crash for the crash-loop guard.
+And before it resets, the running OS can leave a note in its handoff buffer: why it is resetting (a reboot, an update, a power-off, a panic with a message and an address) and what to boot next (the menu, an entry, a slot, flash mode). Slyvixen reads it first thing, uses it once, and hands "how the last run ended" to the next boot. Nothing is written to flash, so an OS can reboot into the menu as often as it likes. A panic noted here counts as a crash for the crash-loop guard.
 
-RAM survives a reset but not a power cut: a lost note means a normal boot, and requests that must survive power loss go to the boot log in flash (the client library picks). Needs the image's handoff buffer at its full size (images built with this MimiBoot's headers have it).
+RAM survives a reset but not a power cut: a lost note means a normal boot, and requests that must survive power loss go to the boot log in flash (the client library picks). Needs the image's handoff buffer at its full size (images built with this Slyvixen's headers have it).
 
 C macro: `CONFIG_OS_HOOKS`
 
 ### `SCRUB_RAM`: Wipe the bootloader's RAM before handing over
 
-default **off**; cost ~32 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
+default **off**; cost ~16 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
 
 On the way out the bootloader zeroes its own RAM region (its data, boot log copy, config text, stack) from registers only, then jumps: the image starts with nothing of the bootloader left in RAM. The handoff block lives in the image's RAM and survives. Costs a few microseconds.
 
@@ -478,7 +478,7 @@ C macro: `CONFIG_BAUD`
 
 ### `BOARD_LED`: Use the board LED (lit while the bootloader waits for a key)
 
-default **on**; cost ~80 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD, board-built)
+default **on**; cost ~96 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD, board-built)
 
 Off: the bootloader never touches the LED pin.
 
@@ -486,7 +486,7 @@ C macro: `CONFIG_BOARD_LED`
 
 ### `BOARD_BUTTON`: Board button opens the menu
 
-default **on**; cost ~112 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD, board-built)
+default **on**; cost ~128 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD, board-built)
 
 Off: the bootloader never reads the button pin (the UART break-in and OS requests still work).
 
@@ -510,11 +510,11 @@ With TWO_STAGE this is stage 0's region (stage 0 + the store); chip means auto t
 
 ### `TWO_STAGE`: Two-stage bootloader (updatable in the field)
 
-default **off**; cost ~916 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
+default **off**; cost ~900 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
 
-Split MimiBoot in two. Stage 0 is small and never changes: it checks the two stage-1 copies (s1a, s1b) and starts the best one. Stage 1 is the whole bootloader (console, uploads, A/B, everything), and is updated like an app: upload a new one into the copy that isn't running (mbtool loader), reboot. A new stage 1 is on trial until it gets as far as starting an image; after 3 boots that don't, stage 0 goes back to the old copy.
+Split Slyvixen in two. Stage 0 is small and never changes: it checks the two stage-1 copies (s1a, s1b) and starts the best one. Stage 1 is the whole bootloader (console, uploads, A/B, everything), and is updated like an app: upload a new one into the copy that isn't running (mbtool loader), reboot. A new stage 1 is on trial until it gets as far as starting an image; after 3 boots that don't, stage 0 goes back to the old copy.
 
-The build makes stage0.bin, stage1-s1a.img, stage1-s1b.img and mimiboot.bin (stage 0 + stage 1 in s1a: what goes on a new board). Stage-1 images are signed with STAGE1_SIGN_KEY and checked against S1_KEYS, separate from the app keys.
+The build makes stage0.bin, stage1-s1a.img, stage1-s1b.img and slyvixen.bin (stage 0 + stage 1 in s1a: what goes on a new board). Stage-1 images are signed with STAGE1_SIGN_KEY and checked against S1_KEYS, separate from the app keys.
 
 C macro: `CONFIG_TWO_STAGE`
 
@@ -548,13 +548,13 @@ default ****; needs `TWO_STAGE`, `SIGNATURES` or `LMS`. (full core; builds: STM3
 
 mbtool keygen's .key file, used by the build to sign stage1-s1a.img and stage1-s1b.img. Empty: they are built unsigned (sign them later with mbtool sign --key).
 
-## AVR bootloader (Lite core)
+## AVR bootloader (micro kernel)
 
 The small AVR core: STK500 uploads (Arduino IDE / avrdude), an app check, app requests, trial boots, a flash-write service, staged updates.
 
 ### `STK500`: Serial upload (STK500v1: avrdude -c arduino, Arduino IDE)
 
-default **on**; cost ~1012 B on uno. (AVR Lite)
+default **on**; cost ~1012 B on uno. (AVR micro kernel)
 
 Speaks the protocol of Arduino's own bootloader, so the IDE / avrdude upload unchanged.
 
@@ -562,7 +562,7 @@ C macro: `CONFIG_STK500`
 
 ### `EEPROM_RW`: EEPROM read/write over STK500 (avrdude -U eeprom:...)
 
-default **on**; needs `STK500`; cost ~60 B on uno. (AVR Lite)
+default **on**; needs `STK500`; cost ~60 B on uno. (AVR micro kernel)
 
 Serve avrdude's EEPROM reads and writes (-U eeprom:w:file.hex). Off saves a few bytes: EEPROM writes are ignored, and EEPROM reads return flash.
 
@@ -570,7 +570,7 @@ C macro: `CONFIG_EEPROM_RW`
 
 ### `ENTRY`: When to listen for an upload
 
-default **reset-pin**; one of `reset-pin`, `every-reset`; needs `STK500`. (AVR Lite)
+default **reset-pin**; one of `reset-pin`, `every-reset`; needs `STK500`. (AVR micro kernel)
 
 reset-pin: only after an external reset (reset button, or the IDE pulsing DTR). Power-on and watchdog resets start the app at once.
 
@@ -580,7 +580,7 @@ C macro: `CONFIG_ENTRY`
 
 ### `TIMEOUT_MS`: Upload wait (ms, a watchdog period)
 
-default **1000**; one of `250`, `500`, `1000`, `2000`, `4000`, `8000`; needs `STK500`. (AVR Lite)
+default **1000**; one of `250`, `500`, `1000`, `2000`, `4000`, `8000`; needs `STK500`. (AVR micro kernel)
 
 How long the bootloader listens with nothing arriving on the UART before it starts the app (when there is a good one). Shorter starts the app sooner after a reset; longer leaves more time to start an upload by hand.
 
@@ -588,7 +588,7 @@ C macro: `CONFIG_TIMEOUT_MS`
 
 ### `VERIFY`: Check the app before starting it
 
-default **crc32**; one of `none`, `crc32`; `none` -466 B on uno. (AVR Lite)
+default **crc32**; one of `none`, `crc32`; `none` -466 B on uno. (AVR micro kernel)
 
 crc32: at the end of every upload the bootloader records the app's length and CRC-32 (top of EEPROM) and checks them on every boot; a damaged app is not started (the loader waits for an upload instead).
 
@@ -600,7 +600,7 @@ C macro: `CONFIG_VERIFY`
 
 ### `NOAPP_STAY`: No (valid) app: stay in the bootloader
 
-default **on**; needs `STK500`; cost ~-72 B on uno. (AVR Lite)
+default **on**; needs `STK500`; cost ~-72 B on uno. (AVR micro kernel)
 
 With no good app (nothing uploaded yet, or its check failed), listen for an upload whatever caused the reset, and keep listening when the wait runs out. Off: listen only as ENTRY says, and reset when the wait runs out.
 
@@ -608,7 +608,7 @@ C macro: `CONFIG_NOAPP_STAY`
 
 ### `APP_REQUEST`: Apps can reboot into the bootloader (sly_micro_enter_bootloader())
 
-default **on**; needs `STK500`; cost ~20 B on uno. (AVR Lite)
+default **on**; needs `STK500`; cost ~20 B on uno. (AVR micro kernel)
 
 An app can ask for the bootloader on its next reset with sly_micro_enter_bootloader() (client/sly_micro_avr.h): an "update" command in the app's own protocol, with no reset line needed.
 
@@ -616,15 +616,15 @@ C macro: `CONFIG_APP_REQUEST`
 
 ### `LITE_HANDOFF`: Boot handoff (reset cause in r2 + GPIOR0-2)
 
-default **on**. (AVR Lite)
+default **on**. (AVR micro kernel)
 
-MCUSR in r2 (Optiboot convention) and MimiBoot flags in GPIOR0..2; read with sly_micro_handoff().
+MCUSR in r2 (Optiboot convention) and Slyvixen flags in GPIOR0..2; read with sly_micro_handoff().
 
 C macro: `CONFIG_LITE_HANDOFF`
 
 ### `LITE_TRIAL`: Trial boots: a new upload must call sly_micro_confirm()
 
-default **off**; needs `VERIFY=crc32`; cost ~78 B on uno. (AVR Lite)
+default **off**; needs `VERIFY=crc32`; cost ~78 B on uno. (AVR micro kernel)
 
 After an upload the app runs under the watchdog; if it resets CONFIG_LITE_TRIES times without calling sly_micro_confirm(), the bootloader stops starting it and waits for a new upload.
 
@@ -634,7 +634,7 @@ C macro: `CONFIG_LITE_TRIAL`
 
 ### `LITE_TRIES`: Trial boots before giving up
 
-default **3**; 1..15; needs `LITE_TRIAL`. (AVR Lite)
+default **3**; 1..15; needs `LITE_TRIAL`. (AVR micro kernel)
 
 How many times a new upload is started without calling sly_micro_confirm() (client/sly_micro_avr.h) before the bootloader gives up on it.
 
@@ -642,7 +642,7 @@ C macro: `CONFIG_LITE_TRIES`
 
 ### `SPM_API`: Flash-write service for apps (sly_micro_spm(): OTA, data in flash)
 
-default **off**; cost ~96 B on uno. (AVR Lite)
+default **off**; cost ~96 B on uno. (AVR micro kernel)
 
 A fixed jump table at the end of flash: apps call the bootloader's SPM routine to erase/write their own flash pages (AVR only allows SPM from the boot section).
 
@@ -650,7 +650,7 @@ C macro: `CONFIG_SPM_API`
 
 ### `STAGED_UPDATE`: Staged updates (app writes a new image to upper flash, bootloader installs it)
 
-default **off**; needs `SPM_API`, `VERIFY=crc32`. (AVR Lite)
+default **off**; needs `SPM_API`, `VERIFY=crc32`. (AVR micro kernel)
 
 The running app stores a new image in the top half of the app area (sly_micro_spm), then calls sly_micro_stage_commit(len, crc32) and reboots.
 
@@ -660,7 +660,7 @@ C macro: `CONFIG_STAGED_UPDATE`
 
 ### `LED`: Blink the board LED while the bootloader listens
 
-default **on**; cost ~18 B on uno. (AVR Lite)
+default **on**; cost ~18 B on uno. (AVR micro kernel)
 
 Toggle the board's LED (board.toml `led`) while the bootloader waits for an upload. Off, or on a board with no LED pin, the pin is never touched.
 
@@ -672,9 +672,9 @@ Where `Build` puts the results, and whether to also export a self-contained sour
 
 ### `OUTPUT_DIR`: Output folder (each board gets a subfolder)
 
-default **~/MimiBoot**.
+default **~/Slyvixen**.
 
-Where builds go: <folder>/<board>/. The default is MimiBoot in your home folder.
+Where builds go: <folder>/<board>/. The default is Slyvixen in your home folder.
 
 Type any path, with or without quotes ("D:/firmware/boot" or ~/projects/boot). `muconfigurator.py build -o DIR` overrides it for one build.
 

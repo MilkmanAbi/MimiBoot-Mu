@@ -10,7 +10,7 @@ about = "nRF52 (Cortex-M4F, Bluetooth LE) and nRF51 (Cortex-M0). Bare-metal full
 [maker.microchip]
 title = "Microchip / Atmel"
 categories = ["AVR: Arduino and classic ATmega", "SAM D21 (Cortex-M0+)", "SAM D51 (Cortex-M4F)"]
-about = "Classic AVR (Arduino Uno, Nano, Mega...) with the small Lite core, and SAM D21 / D51 (Arduino Zero, Adafruit M0/M4, Seeed XIAO) with the full core."
+about = "Classic AVR (Arduino Uno, Nano, Mega...) with the small micro kernel, and SAM D21 / D51 (Arduino Zero, Adafruit M0/M4, Seeed XIAO) with the full core."
 [maker.rpi]
 title = "Raspberry Pi"
 categories = ["Pico boards", "Other RP2350 boards"]

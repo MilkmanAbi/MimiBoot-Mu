@@ -20,11 +20,11 @@ from smp import os_management as osm  # noqa: E402
 from smp import packet  # noqa: E402
 
 LINE = 127                      # Zephyr's MCUMGR_SERIAL_MAX_FRAME
-SEED, SIZE = 61, 5000           # the uploaded MimiBoot image's payload: not a whole number of pages
+SEED, SIZE = 61, 5000           # the uploaded Slyvixen image's payload: not a whole number of pages
 
 
 def payload(seed, size):
-    """Same generator as make_payload() in test_mimiboot.c (xorshift32)."""
+    """Same generator as make_payload() in test_kernel.c (xorshift32)."""
     x = (seed * 2654435761 + 1) & 0xFFFFFFFF
     out = bytearray(size)
     for i in range(size):

@@ -138,7 +138,7 @@ def cmd_boards(a, db: Db):
         t = db.target(name)
         cfg_arch = "riscv" if "riscv" in t.chip_name else {"avr": "avr"}.get(t.build, "arm")
         row = {"name": name, "title": t.title, "soc": t.chip_name, "arch": cfg_arch,
-               "kernel": {"komorebi": "full", "lite": "micro"}[t.core], "build": t.build, "status": t.status,
+               "kernel": t.core, "build": t.build, "status": t.status,
                "maker": t.maker, "category": t.category, "dir": t.dir}
         if a.vendor and a.vendor not in (t.dir.split("/")[1], t.maker, t.get("vendor") or ""):
             continue
@@ -250,7 +250,7 @@ def cmd_unset(a, db: Db):
 
 
 SPECIAL = {"BOARD": lambda c: c.board, "SOC": lambda c: c.t.chip_name, "ARCH": outputs.arch,
-           "KERNEL": lambda c: outputs.KERNEL_NAMES.get(c.t.core, c.t.core), "BUILD": lambda c: c.t.build,
+           "KERNEL": lambda c: c.t.core, "BUILD": lambda c: c.t.build,
            "OUTPUT": lambda c: str(c.output_dir()), "BOARD_DIR": lambda c: c.t.dir}
 
 
@@ -281,7 +281,7 @@ def cmd_show(a, db: Db):
     if a.json:
         return _emit_json(outputs.doc(cfg))
     print(f"board {cfg.board}: {cfg.t.title}  [{cfg.t.chip_name}, {outputs.arch(cfg)}, "
-          f"{outputs.KERNEL_NAMES.get(cfg.t.core)} kernel, {cfg.t.build} build, {cfg.t.status}]")
+          f"{cfg.t.core} kernel, {cfg.t.build} build, {cfg.t.status}]")
     for mid, title in cfg.menus():
         rows = []
         for o in cfg.options(mid):

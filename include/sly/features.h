@@ -1,16 +1,16 @@
 /*
- * MimiBoot-Mu - compile-time feature switches for the Komorebi core
+ * Slyvixen - compile-time feature switches for the full kernel
  *
  * muconfigurator.py writes a config header (sly_config.h) and passes it with
  * -DSLY_CONFIG_HEADER="path". Every switch defaults to on, so a build without
  * a config header is the full build.
  *
- * Each optional module stays declared in mimiboot.h. When it is switched off
+ * Each optional module stays declared in sly/kernel.h. When it is switched off
  * its file compiles to small stubs that return SLY_E_UNSUPP, so callers don't
  * need #ifs and --gc-sections drops what nothing reaches.
  */
-#ifndef MIMIBOOT_FEATURES_H
-#define MIMIBOOT_FEATURES_H
+#ifndef SLYVIXEN_FEATURES_H
+#define SLYVIXEN_FEATURES_H
 
 #ifdef SLY_CONFIG_HEADER
 #include SLY_CONFIG_HEADER
@@ -68,7 +68,7 @@
 
 /* ---- image formats a slot may hold ------------------------------------------ */
 #ifndef CONFIG_IMG_NATIVE
-#define CONFIG_IMG_NATIVE      1   /* MimiBoot "MIMG" header (mbtool pack) */
+#define CONFIG_IMG_NATIVE      1   /* Slyvixen "MIMG" header (mbtool pack) */
 #endif
 #ifndef CONFIG_IMG_MCUBOOT
 #define CONFIG_IMG_MCUBOOT     0   /* MCUboot images (Zephyr CONFIG_BOOTLOADER_MCUBOOT, imgtool sign) */
@@ -81,7 +81,7 @@
  *   0 every boot: SHA-256 of the payload (and the signature) on every start
  *   1 once:       hash an image the first time it boots; later boots trust the log's
  *                 "hash checked" flag for that image (header CRC still checked)
- *   2 never:      header checks only (uploads through MimiBoot are still hashed before their
+ *   2 never:      header checks only (uploads through Slyvixen are still hashed before their
  *                 header is written; images written with a debugger are never checked) */
 #ifndef CONFIG_BOOT_VERIFY
 #define CONFIG_BOOT_VERIFY          0
@@ -117,7 +117,7 @@
 #define CONFIG_LMS             0   /* LMS (hash-based, post-quantum) image signatures (crypto/lms.c) */
 #endif
 #ifndef CONFIG_BOOT_RECORD
-#define CONFIG_BOOT_RECORD     0   /* measured boot: a record of what was checked and run (mimiboot/sly_record.h) */
+#define CONFIG_BOOT_RECORD     0   /* measured boot: a record of what was checked and run (slyvixen/record.h) */
 #endif
 #if defined(SLY_CM_CLIENT) || defined(SLY_RP2040_CLIENT) || defined(SLY_RP2350_CLIENT)
 #undef CONFIG_ENCRYPTED_IMAGES                  /* an app never decrypts: the key stays in the bootloader */
@@ -203,7 +203,7 @@
 #error "CONFIG_SMP needs CONFIG_RECV (its uploads write slots the same way) and the console"
 #endif
 #if CONFIG_TWO_STAGE && !CONFIG_IMG_NATIVE
-#error "CONFIG_TWO_STAGE needs CONFIG_IMG_NATIVE: stage-1 copies are MimiBoot images"
+#error "CONFIG_TWO_STAGE needs CONFIG_IMG_NATIVE: stage-1 copies are Slyvixen images"
 #endif
 #if CONFIG_CFG_SIGNED && (!CONFIG_CFG_FILE || !CONFIG_SIGNATURES)
 #error "CONFIG_CFG_SIGNED needs CONFIG_CFG_FILE and CONFIG_SIGNATURES"

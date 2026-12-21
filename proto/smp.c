@@ -1,9 +1,9 @@
 /*
- * MimiBoot - mcumgr / SMP over the serial console (CONFIG_SMP)
+ * Slyvixen - mcumgr / SMP over the serial console (CONFIG_SMP)
  *
  * The Simple Management Protocol that Zephyr's tools speak (mcumgr, smpmgr,
  * AuTerm, smpclient), in the subset MCUboot's serial recovery offers, so
- * those tools can update a board MimiBoot boots:
+ * those tools can update a board Slyvixen boots:
  *
  *   OS group (0):    echo, console echo control, reset, MCUmgr parameters,
  *                    bootloader info
@@ -16,7 +16,7 @@
  * length counts the message and the CRC. The console hands every line that
  * starts with a marker to sly_smp_frame(); text and SMP share the UART.
  *
- * Uploads take MimiBoot images (mbtool pack) and Zephyr/MCUboot images
+ * Uploads take Slyvixen images (mbtool pack) and Zephyr/MCUboot images
  * (imgtool sign) alike, and keep the rule `recv` keeps: the first page (the
  * header) is held in RAM and written last, after the whole image has been
  * hashed and checked, so an upload that stops halfway leaves an empty slot.
@@ -453,7 +453,7 @@ static int finish(const sly_platform_t* p) {
     return 0;
 }
 
-// A MimiBoot image's header sector is all in: open an encrypted image's envelope,
+// A Slyvixen image's header sector is all in: open an encrypted image's envelope,
 // check an LMS signature (a wrong one is refused before anything is erased), erase,
 // put the LMS signature into the slot's header sector.
 static int payload_start(const sly_platform_t* p) {

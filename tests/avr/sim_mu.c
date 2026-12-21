@@ -1,5 +1,5 @@
 /*
- * Run a MimiBoot-Mu Lite bootloader ELF on a simulated megaAVR (simavr),
+ * Run a Slyvixen micro bootloader ELF on a simulated megaAVR (simavr),
  * USART0 on a pty (/tmp/simavr-uart0) so the real avrdude can talk to it.
  * Time is throttled to wall-clock so the bootloader's timeouts mean what
  * they say. Starts at the boot section (BOOTRST programmed).

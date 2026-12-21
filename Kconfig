@@ -48,7 +48,7 @@ menu "Bootloader region"
 source "kernel/Kconfig.region"
 endmenu
 
-menu "AVR bootloader (Lite core)"
+menu "AVR bootloader (micro kernel)"
 source "kernel/micro/Kconfig"
 endmenu
 

@@ -1,4 +1,4 @@
-tests/mimiboot_tests
+tests/slyvixen_tests
 tests/*.exe
 build*/
 keys/*.key

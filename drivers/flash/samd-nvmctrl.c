@@ -1,5 +1,5 @@
 /*
- * MimiBoot-Mu - Microchip SAM D21 / D51 internal flash (NVMCTRL)
+ * Slyvixen - Microchip SAM D21 / D51 internal flash (NVMCTRL)
  *
  *   D21  rows of 256 bytes (erase), pages of 64 bytes (write). ADDR takes a
  *        16-bit-word address (byte address / 2). Commands go in CTRLA.

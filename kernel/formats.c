@@ -1,5 +1,5 @@
 /*
- * MimiBoot-Mu - foreign image formats
+ * Slyvixen - foreign image formats
  *
  * MCUboot (what Zephyr builds with CONFIG_BOOTLOADER_MCUBOOT=y and what
  * `imgtool sign` / `west sign` produce):
@@ -161,7 +161,7 @@ int sly_mcuboot_probe(const sly_platform_t* p, int slot, sly_slot_info_t* out) {
  *   magic     the last 16 bytes: with BOOT_MAX_ALIGN 8 a fixed 16-byte value,
  *             otherwise {u16 align, 14 fixed bytes}
  *   image_ok  at ALIGN_DOWN(slot_size - 16 - align, align): 0x01 = confirmed
- * In direct-xip mode (what MimiBoot's in-place A/B slots are) a Zephyr app
+ * In direct-xip mode (what Slyvixen's in-place A/B slots are) a Zephyr app
  * confirms itself by setting image_ok in its own slot. */
 bool sly_mcuboot_confirmed(const sly_platform_t* p, int slot) {
     static const uint8_t magic8[16] = { 0x77, 0xc2, 0x95, 0xf3, 0x60, 0xd2, 0xef, 0x7f,

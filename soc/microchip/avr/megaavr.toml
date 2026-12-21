@@ -4,7 +4,7 @@
 
 [family]
 maker = "microchip"
-core = "lite"
+core = "micro"
 build = "avr"
 [chip.atmega328p]
 mcu = "atmega328p"

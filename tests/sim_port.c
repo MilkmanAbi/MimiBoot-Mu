@@ -1,5 +1,5 @@
 /*
- * MimiBoot - simulated port for host tests
+ * Slyvixen - simulated port for host tests
  *
  * Flash behaves like NOR: erase sets 0xFF, program can only clear bits.
  * Any erase/program can be made the moment the power fails: it is left half

@@ -88,7 +88,7 @@ static int cmd_status(const out_t *o) {
     char v[16];
     if (lrc == SLY_OK) {
         version_text(li.version, v, sizeof(v));
-        say(o, "loader    MimiBoot %s on %s (%s), handoff v%d\n", v, li.board, li.target, li.handoff_version);
+        say(o, "loader    Slyvixen %s on %s (%s), handoff v%d\n", v, li.board, li.target, li.handoff_version);
         if (li.boot_ms)
             say(o, "          the boot took %lu ms\n", (unsigned long)li.boot_ms);
     } else {
@@ -180,7 +180,7 @@ static int cmd_info(const out_t *o) {
                                   "mailbox", "usb-console"};
     char v[16];
     version_text(li.version, v, sizeof(v));
-    say(o, "MimiBoot %s, %s / %s, %d slots, handoff v%d\n", v, li.board, li.target, li.n_slots, li.handoff_version);
+    say(o, "Slyvixen %s, %s / %s, %d slots, handoff v%d\n", v, li.board, li.target, li.n_slots, li.handoff_version);
     if (li.handoff_version < 2) {
         say(o, "built with: (an older bootloader: v2 handoffs list it)\n");
     } else {

@@ -38,7 +38,7 @@ MENUS = {
     "Slots and updates": ("slots", "How many images the board holds and what happens when a new one arrives: A/B "
                           "pairs, a golden recovery image, trial boots that must be confirmed, rollback, the "
                           "crash-loop guard."),
-    "Image formats": ("formats", "What a slot may contain: MimiBoot's own images, Zephyr / MCUboot images, plain "
+    "Image formats": ("formats", "What a slot may contain: Slyvixen's own images, Zephyr / MCUboot images, plain "
                       "firmware binaries, images that run from RAM."),
     "Checks and security": ("security", "What the bootloader checks before it starts an image: the payload hash "
                             "(every boot, once, or never), Ed25519 signatures, the trusted keys."),
@@ -50,12 +50,12 @@ MENUS = {
     "Board hardware": ("hw", "Console speed and whether the bootloader uses the board's LED and button."),
     "Bootloader region": ("layout", "How much flash the bootloader keeps for itself; the slots start after it. "
                           "`Show the flash map` on the home screen shows the result."),
-    "AVR bootloader (Lite core)": ("lite", "The small AVR core: STK500 uploads (Arduino IDE / avrdude), an app "
+    "AVR bootloader (micro kernel)": ("micro", "The small AVR core: STK500 uploads (Arduino IDE / avrdude), an app "
                                    "check, app requests, trial boots, a flash-write service, staged updates."),
     "Build output": ("output", "Where `Build` puts the results, and whether to also export a self-contained "
                      "source tree you can build without MuConfigurator."),
 }
-PLATFORM_CORE = {"KERNEL_FULL": "komorebi", "KERNEL_MICRO": "lite"}
+PLATFORM_CORE = {"KERNEL_FULL": "full", "KERNEL_MICRO": "micro"}
 PLATFORM_BUILD = {"BUILD_MCU": "mcu", "BUILD_PICO": "pico", "BUILD_AVR": "avr", "BUILD_GENERIC": "generic"}
 PLATFORM_VENDOR = {"SOC_STM32": "stm32", "SOC_NRF": "nrf", "SOC_SAMD": "samd"}
 
@@ -136,7 +136,7 @@ class Option:
     title: str
     menu: str
     macro: str = ""
-    cores: list = field(default_factory=lambda: ["komorebi", "lite"])
+    cores: list = field(default_factory=lambda: ["full", "micro"])
     builds: list | None = None
     vendors: list | None = None
     default_for: dict = field(default_factory=dict)
@@ -163,7 +163,7 @@ class Preset:
     id: str
     title: str
     help: str = ""
-    cores: list = field(default_factory=lambda: ["komorebi", "lite"])
+    cores: list = field(default_factory=lambda: ["full", "micro"])
     values: dict = field(default_factory=dict)
     path: str = ""
 
@@ -207,7 +207,7 @@ class Target:
         if self.get("flash"):
             ram = self.get("ram")
             rows.append(("memory", f"{self.board.get('flash', self.get('flash'))} flash" + (f", {ram} RAM" if ram else "")))
-        core = {"komorebi": "full (slots, checks, console, OS hooks)", "lite": "Lite (small AVR core, STK500 uploads)"}
+        core = {"full": "full (slots, checks, console, OS hooks)", "micro": "micro (small AVR kernel, STK500 uploads)"}
         rows.append(("core", core.get(self.core, self.core)))
         if self.build == "mcu":
             if self.get("vendor") == "samd":
@@ -336,7 +336,7 @@ class Db:
         tree = self.kc
         plat, user = tree.split(node.dep)
         names = {i.name for t in plat for i in kconf.expr_items(t) if isinstance(i, kconf.Symbol)}
-        cores = [c for s, c in PLATFORM_CORE.items() if s in names] or ["komorebi", "lite"]
+        cores = [c for s, c in PLATFORM_CORE.items() if s in names] or ["full", "micro"]
         builds = [b for s, b in PLATFORM_BUILD.items() if s in names] or None
         vendors = [v for s, v in PLATFORM_VENDOR.items() if s in names] or None
         o = Option(id=item.name, kind="", default=None, title=node.prompt[0], menu=mid,
@@ -392,7 +392,7 @@ class Db:
             for k, v in parse_lines(self, "\n".join(body))[1].items():
                 values[k] = Config.coerce(self.options[k], v)
             cores = [PLATFORM_CORE[s] for s in meta.get("requires", "").split() if s in PLATFORM_CORE]
-            pr = Preset(p.stem, meta.get("title", p.stem), meta.get("help", ""), cores or ["komorebi", "lite"],
+            pr = Preset(p.stem, meta.get("title", p.stem), meta.get("help", ""), cores or ["full", "micro"],
                         values, str(p.relative_to(self.root).as_posix()))
             found.append((int(meta.get("order", 100)), p.stem, pr))
         for _, _, pr in sorted(found):
@@ -651,8 +651,8 @@ class Config:
         return [p for p in self.db.presets.values() if self.t.core in p.cores]
 
     def output_dir(self) -> Path:
-        """where `build` writes: OUTPUT_DIR/<board> (default ~/MimiBoot/<board>)"""
-        raw = str(self.effective("OUTPUT_DIR") or "").strip().strip('"').strip("'").strip() or "~/MimiBoot"
+        """where `build` writes: OUTPUT_DIR/<board> (default ~/Slyvixen/<board>)"""
+        raw = str(self.effective("OUTPUT_DIR") or "").strip().strip('"').strip("'").strip() or "~/Slyvixen"
         return Path(os.path.expandvars(os.path.expanduser(raw))) / self.board
 
     @staticmethod
@@ -701,7 +701,7 @@ class Config:
         """[(level, message)]: 'error' stops a build, 'warn' doesn't"""
         out = []
         e = self.effective
-        if self.t.core == "komorebi":
+        if self.t.core == "full":
             if str(e("DATA_SIZE") or "0").strip() not in ("", "0"):
                 try:
                     if parse_size(str(e("DATA_SIZE")).strip().upper()) >= parse_size(self.t.get("flash")):
@@ -739,7 +739,7 @@ class Config:
                     out.append(("error", "two-stage takes two slots for the stage-1 copies: at most 6 slots in all "
                                          "(fewer AUX_SLOTS)"))
                 if not e("IMG_NATIVE"):
-                    out.append(("error", "two-stage needs MimiBoot images (IMG_NATIVE): the stage-1 copies are ones"))
+                    out.append(("error", "two-stage needs Slyvixen images (IMG_NATIVE): the stage-1 copies are ones"))
                 if self.t.build == "mcu" and parse_size(self.t.get("flash")) < 192 * 1024:
                     out.append(("error", "two-stage needs about 100 KB for stage 0 and two stage-1 copies before any "
                                          "app slot: parts with 192 KB of flash or more"))
@@ -820,7 +820,7 @@ class Config:
                 out.append(("error", "raw images are for bare Cortex-M MCUs"))
             if self.t.chip_name == "rp2040" and not e("RAM_IMAGES"):
                 out.append(("error", "RP2040 can only start RAM images: keep 'RAM images' on"))
-        if self.t.core == "lite":
+        if self.t.core == "micro":
             if e("SPM_API") and parse_size(self.t.get("flash")) > 128 * 1024:
                 out.append(("error", "the flash service isn't supported on >128 KB AVRs yet (the call needs EIND)"))
             if not e("STK500") and e("VERIFY") == "none":

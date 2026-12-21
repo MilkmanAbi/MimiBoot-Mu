@@ -1,5 +1,5 @@
 /*
- * MimiBoot - boot record (measured boot: what was checked and what ran)
+ * Slyvixen - boot record (measured boot: what was checked and what ran)
  *
  * An image that wants it reserves a buffer its startup code doesn't clear,
  * as for the handoff, and mbtool finds the symbol `sly_boot_record` and puts
@@ -13,7 +13,7 @@
  * key, and gives two hashes and a measurement that binds them:
  *
  *   loader_sha256   SHA-256 of the bootloader's own image in flash (what
- *                   mimiboot.bin holds: code, constants, initial data)
+ *                   slyvixen.bin holds: code, constants, initial data)
  *   measurement     SHA-256("MimiBoot measure v1\0" || loader_sha256 ||
  *                   the image header's signed bytes), and those bytes hold
  *                   the payload hash, version, security version, flags and
@@ -25,8 +25,8 @@
  * starts. It is a report from the bootloader to the image, for the image to
  * pass on, for example inside its own signed report.
  */
-#ifndef MIMIBOOT_RECORD_H
-#define MIMIBOOT_RECORD_H
+#ifndef SLYVIXEN_RECORD_H
+#define SLYVIXEN_RECORD_H
 
 #include <stdint.h>
 
@@ -49,7 +49,7 @@ typedef struct {
     uint32_t image_version;     /* SLY_VERSION() */
     uint32_t security_version;  /* the image's */
     uint32_t floor;             /* the rollback floor in force at this boot */
-    uint32_t loader_version;    /* MimiBoot's SLY_VERSION() */
+    uint32_t loader_version;    /* Slyvixen's SLY_VERSION() */
     uint8_t  image_sha256[32];  /* the payload hash from the header */
     uint8_t  loader_sha256[32];
     uint8_t  measurement[32];

@@ -32,7 +32,7 @@ sets `flash` itself).
 | key | meaning |
 |---|---|
 | `maker` | who makes it: groups boards in the picker (`soc/makers.toml`) |
-| `core` | `komorebi` (the full kernel) or `lite` (the micro kernel) |
+| `core` | `full` (the full kernel) or `micro` (the micro kernel) |
 | `build` | `mcu` (arm-none-eabi-gcc, no SDK), `pico` (Pico SDK), `avr` (avr-gcc) |
 | `flash`, `ram` | sizes: `"64K"`, `"1M"` |
 

@@ -1,8 +1,8 @@
 /*
- * MimiBoot - RP2350 port
+ * Slyvixen - RP2350 port
  */
-#ifndef MIMIBOOT_RP2350_H
-#define MIMIBOOT_RP2350_H
+#ifndef SLYVIXEN_RP2350_H
+#define SLYVIXEN_RP2350_H
 
 #include "sly/platform.h"
 #include "slyvixen/bootlog.h"

@@ -1,5 +1,5 @@
 /*
- * MimiBoot-Mu - Microchip SAM D21 / D51 peripherals the bootloader needs:
+ * Slyvixen - Microchip SAM D21 / D51 peripherals the bootloader needs:
  * reset cause, clock, PORT pins, a SERCOM as the console UART, watchdog.
  *
  * Clock: D21 resets on OSC8M divided by 8 (1 MHz), too slow for 115200 baud,

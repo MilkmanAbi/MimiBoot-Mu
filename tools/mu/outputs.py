@@ -19,9 +19,7 @@ from pathlib import Path
 from .model import ROOT, Config
 
 ARCH_NAMES = {"ARCH_ARM": "arm", "ARCH_AVR": "avr", "ARCH_RISCV": "riscv"}
-KERNEL_NAMES = {"komorebi": "full", "lite": "micro"}
-IMAGE_FILES = ["mimiboot.bin", "mimiboot.hex", "mimiboot.elf", "mimiboot-lite.hex", "mimiboot-lite.elf", "slyvixen.bin",
-               "slyvixen.elf"]
+IMAGE_FILES = ["slyvixen.bin", "slyvixen.hex", "slyvixen.elf", "slyvixen-micro.hex", "slyvixen-micro.elf"]
 
 
 def platform(cfg: Config) -> list[str]:
@@ -45,7 +43,7 @@ def doc(cfg: Config, out: Path | None = None, info: dict | None = None) -> dict:
     t = cfg.t
     info = info or _load(out, "build-info.json")
     d = {"board": t.name, "title": t.title, "board_dir": t.dir, "soc": t.chip_name, "family": t.family_name or None,
-         "arch": arch(cfg), "kernel": KERNEL_NAMES.get(t.core, t.core), "build": t.build, "status": t.status,
+         "arch": arch(cfg), "kernel": t.core, "build": t.build, "status": t.status,
          "platform": platform(cfg),
          "options": {o.id: cfg.effective(o.id) for o in cfg.options()},
          "changed": {o.id: cfg.values[o.id] for o in cfg.options() if cfg.values[o.id] != cfg.default(o)},
@@ -78,7 +76,7 @@ def cmake(cfg: Config, out: Path | None = None, info: dict | None = None) -> str
         L.append(f"set(SLYVIXEN_OUTPUT_DIR {_cmake_str(out.as_posix())})")
         for f in IMAGE_FILES:
             if (out / f).exists():
-                var = "SLYVIXEN_" + f.replace("mimiboot-lite", "lite").replace("mimiboot", "image").replace("slyvixen", "image").replace(".", "_").upper()
+                var = "SLYVIXEN_" + f.replace("slyvixen-micro", "micro").replace("slyvixen", "image").replace(".", "_").upper()
                 L.append(f"set({var} {_cmake_str((out / f).as_posix())})")
     L.append("")
     for s in d["platform"]:
@@ -195,7 +193,7 @@ def compile_commands(cfg: Config, out: Path, info: dict) -> list[dict]:
     if cfg.t.build == "avr":
         extra = ["-include", (out / r.get("config", "mu_config.h")).as_posix(), "-I.", "-Iinclude"]
     else:
-        extra = [f'-DSLY_CONFIG_HEADER="{(out / r.get("config", "mimiboot_config.h")).as_posix()}"', "-I.", "-Iinclude"]
+        extra = [f'-DSLY_CONFIG_HEADER="{(out / r.get("config", "slyvixen_config.h")).as_posix()}"', "-I.", "-Iinclude"]
     return [{"directory": root.as_posix(), "file": (root / s).as_posix(),
              "arguments": [cc, *r["cflags"], *extra, "-c", s, "-o", (out / "obj" / (s + ".o")).as_posix()]}
             for s in r["sources"] if s.endswith((".c", ".S"))]

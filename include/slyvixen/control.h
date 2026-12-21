@@ -1,5 +1,5 @@
-#ifndef MIMIBOOT_CONTROL_H
-#define MIMIBOOT_CONTROL_H
+#ifndef SLYVIXEN_CONTROL_H
+#define SLYVIXEN_CONTROL_H
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

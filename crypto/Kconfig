@@ -15,7 +15,7 @@ choice BOOT_VERIFY
 	  boot log; later boots only check the header. Faster boots; corruption
 	  that happens later goes unnoticed.
 
-	  never: header checks only. Images uploaded through MimiBoot (mbtool, the
+	  never: header checks only. Images uploaded through Slyvixen (mbtool, the
 	  client library) are still hashed before their header is written; images
 	  written with a debugger are never checked. Fastest; for when something
 	  else guarantees the flash.
@@ -46,7 +46,7 @@ config ECDSA
 	depends on BUILD_MCU
 	depends on SIGNATURES
 	help
-	  Also accept images signed with ECDSA P-256: MimiBoot images signed with
+	  Also accept images signed with ECDSA P-256: Slyvixen images signed with
 	  a P-256 key (mbtool keygen --type p256, then pack --key) and
 	  Zephyr/MCUboot images signed by imgtool with an ecdsa-p256 key (the
 	  ECDSA_SIG TLV). P-256 is on the EU's agreed-mechanisms list; Ed25519
@@ -88,7 +88,7 @@ config KEYS
 	default ""
 	help
 	  A text file with one public key per line: Ed25519 (64 hex digits, what
-	  mbtool keygen writes to keys/mimiboot.pub), P-256 (128, with ECDSA on)
+	  mbtool keygen writes to keys/slyvixen.pub), P-256 (128, with ECDSA on)
 	  or LMS (112, with LMS on). Enter a path; quotes are fine.
 
 config REVOKE_KEYS
@@ -113,7 +113,7 @@ config ENCRYPTED_IMAGES
 	help
 	  Images can travel encrypted: 'mbtool pack --encrypt <board.pub>' (or
 	  imgtool's ECIES-X25519 key envelope, the same format) encrypts the
-	  payload with a fresh AES key and wraps that key for the board. MimiBoot
+	  payload with a fresh AES key and wraps that key for the board. Slyvixen
 	  decrypts while the image comes in over the console or SMP, so slots hold
 	  plaintext, as MCUboot's primary slot does: this keeps update files and
 	  the link private, not the chip's flash. The hash and signature cover the
@@ -134,7 +134,7 @@ config BOOT_RECORD
 	depends on BUILD_MCU
 	help
 	  Right before starting an image that asks for it (an
-	  SLY_BOOT_RECORD_BUFFER in its RAM, see mimiboot/sly_record.h), MimiBoot
+	  SLY_BOOT_RECORD_BUFFER in its RAM, see slyvixen/record.h), Slyvixen
 	  writes what held on this boot: signature verified and with which key,
 	  payload hashed, trial or not, the rollback floor, the payload hash, the
 	  SHA-256 of the bootloader's own image and a measurement binding the two
@@ -243,7 +243,7 @@ config LOCK_GOLDEN
 	  With the bootloader's flash lock on, also write-protect the golden slot
 	  until reset, so a compromised app can't erase or replace the image the
 	  board falls back to. A new golden image is still installed through
-	  MimiBoot itself (console 'recv g force', mbtool), which runs before the
+	  Slyvixen itself (console 'recv g force', mbtool), which runs before the
 	  lock; the app library can no longer write it.
 
 config PROTECTED_FLOOR

@@ -1,5 +1,5 @@
 /*
- * MimiBoot - boot control log (BCL), record version 2
+ * Slyvixen - boot control log (BCL), record version 2
  *
  * All boot state lives in an append-only log spread over two flash sectors.
  * Each record is a complete snapshot with a sequence number and a CRC, so
@@ -17,8 +17,8 @@
  * attempt, a bad image, a request consumed, a watchdog strike). Apps write
  * through the client library (confirm, requests).
  */
-#ifndef MIMIBOOT_BCL_H
-#define MIMIBOOT_BCL_H
+#ifndef SLYVIXEN_BCL_H
+#define SLYVIXEN_BCL_H
 
 #include <stdint.h>
 #include <stdbool.h>

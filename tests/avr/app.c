@@ -1,5 +1,5 @@
 /*
- * Test sketch for the AVR Lite bootloader (no Arduino core: plain avr-libc).
+ * Test sketch for the AVR micro kernel bootloader (no Arduino core: plain avr-libc).
  * Prints what the bootloader handed over, then takes one-letter commands:
  *   b  reboot into the bootloader         c  confirm (end the trial)
  *   r  plain reboot (watchdog)            s  receive an image and stage it:
@@ -22,7 +22,7 @@ static sly_micro_handoff_t h;
 
 static void banner(void) {
     txs("\r\nMU-AVR-APP " NAME " by=");
-    hex8(h.by_mimiboot);
+    hex8(h.by_loader);
     txs(" mcusr=");
     hex8(h.mcusr);
     txs(" flags=");

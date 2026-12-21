@@ -1,7 +1,7 @@
 /*
- * MimiBoot-Mu - bare-metal Cortex-M port: what a chip vendor provides
+ * Slyvixen - bare-metal Cortex-M port: what a chip vendor provides
  *
- * arch/arm/cortex-m/platform.c is the Komorebi port for any Cortex-M MCU (startup,
+ * arch/arm/cortex-m/platform.c is the full kernel's port for any Cortex-M MCU (startup,
  * vector table, starting images, console glue, the app-side client). The
  * chip-specific parts are these functions, one directory per vendor:
  *

@@ -4,14 +4,14 @@
 
 [chip.rp2350-arm]
 maker = "rpi"
-core = "komorebi"
+core = "full"
 build = "pico"
 platform = "rp2350-arm-s"
 flash = "4M"
 ram = "520K"
 [chip.rp2350-riscv]
 maker = "rpi"
-core = "komorebi"
+core = "full"
 build = "pico"
 platform = "rp2350-riscv"
 flash = "4M"

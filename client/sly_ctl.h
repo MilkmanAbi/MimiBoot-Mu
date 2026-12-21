@@ -1,7 +1,7 @@
 /*
  * mbctl: the bootloader as commands for your own shell (FreeRTOS+CLI, Zephyr's
  * shell, a UART line reader, your OS's /bin). What bootctl and grub-reboot are
- * to a Linux box, for a board running MimiBoot.
+ * to a Linux box, for a board running Slyvixen.
  *
  *   sly_client_init(&port); sly_client_set_handoff(&sly_handoff);   // as usual, first
  *   sly_ctl_line(line, print, ctx);        // "mbctl" stripped or not: "reboot menu", "slots" ...
@@ -22,8 +22,8 @@
  *   poweroff [why]            off, where the chip can do it
  * Returns 0, or a negative SLY_E_* (and says why through print).
  */
-#ifndef MIMIBOOT_CTL_H
-#define MIMIBOOT_CTL_H
+#ifndef SLYVIXEN_CTL_H
+#define SLYVIXEN_CTL_H
 
 #include "client/sly_client.h"
 

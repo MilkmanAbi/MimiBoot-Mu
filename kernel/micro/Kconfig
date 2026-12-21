@@ -1,6 +1,6 @@
 # The micro kernel (megaAVR boot sections of a few KB): kernel/micro/, proto/stk500.c.
 #
-# Part of the "AVR bootloader (Lite core)" menu (Kconfig at the top of the tree).
+# Part of the "AVR bootloader (micro kernel)" menu (Kconfig at the top of the tree).
 
 if KERNEL_MICRO
 
@@ -111,7 +111,7 @@ config LITE_HANDOFF
 	bool "Boot handoff (reset cause in r2 + GPIOR0-2)"
 	default y
 	help
-	  MCUSR in r2 (Optiboot convention) and MimiBoot flags in GPIOR0..2; read
+	  MCUSR in r2 (Optiboot convention) and Slyvixen flags in GPIOR0..2; read
 	  with sly_micro_handoff().
 
 config LITE_TRIAL

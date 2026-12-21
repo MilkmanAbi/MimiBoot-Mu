@@ -1,14 +1,14 @@
 /*
- * MimiBoot example app
+ * Slyvixen example app
  *
  * Prints how it was booted (slot, entry, args from the handoff, which CPU)
  * and confirms itself after 5 s of running (the "health check"). Built as
- * hello_noconfirm it never confirms, to watch MimiBoot roll it back; built
+ * hello_noconfirm it never confirms, to watch Slyvixen roll it back; built
  * as hello_ram it is a RAM image (mbtool ramboot, or a slot entry), and with
  * PICO_PLATFORM=rp2350-riscv it runs on the Hazard3 cores.
  *
  * Keys on the USB console:
- *   s  status         m  reboot into the MimiBoot menu
+ *   s  status         m  reboot into the Slyvixen menu
  *   o  boot the other slot once        r  reboot     u  ROM USB loader
  */
 #include <stdio.h>
@@ -18,7 +18,7 @@
 #include "slyvixen/handoff.h"
 #include "hardware/watchdog.h"
 
-SLY_HANDOFF_BUFFER;              // MimiBoot writes the boot info here; mbtool finds it in the ELF
+SLY_HANDOFF_BUFFER;              // Slyvixen writes the boot info here; mbtool finds it in the ELF
 
 static const char* state_name(int s) {
     static const char* n[] = { "empty", "NEW", "TRIAL", "GOOD", "BAD" };
@@ -34,7 +34,7 @@ static void status(void) {
     printf("running on Cortex-M33 (Arm)\n");
 #endif
     const sly_handoff_t* h = sly_client_handoff();
-    if (h) printf("handoff: slot %s, entry '%s', kind %u, MimiBoot %lu.%lu, args \"%s\"\n", h->slot_name, h->entry_name, h->kind,
+    if (h) printf("handoff: slot %s, entry '%s', kind %u, Slyvixen %lu.%lu, args \"%s\"\n", h->slot_name, h->entry_name, h->kind,
                   (unsigned long)SLY_VERSION_MAJOR(h->loader_version), (unsigned long)SLY_VERSION_MINOR(h->loader_version), h->args);
     else printf("no handoff this boot; args from flash: \"%s\"\n", sly_client_args());
     if (st.slot == SLY_SLOT_NONE) { printf("not running from a slot (RAM image, or flashed directly)\n"); return; }
@@ -49,7 +49,7 @@ int main(void) {
     sly_client_init(&sly_rp2350_port);
     sly_client_set_handoff(&sly_handoff);          // first thing: take it before anything reuses that RAM
     for (int i = 0; i < 30 && !stdio_usb_connected(); i++) sleep_ms(100);
-    printf("\nhello from the MimiBoot example%s\n", watchdog_caused_reboot() ? " (after a watchdog reset)" : "");
+    printf("\nhello from the Slyvixen example%s\n", watchdog_caused_reboot() ? " (after a watchdog reset)" : "");
     status();
     bool confirmed = false;
     absolute_time_t health = make_timeout_time_ms(5000);

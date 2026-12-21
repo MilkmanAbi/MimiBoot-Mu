@@ -1,6 +1,6 @@
 /*
- * MimiBoot - the RAM mailbox: what the running image leaves for the next boot
- * (format in mimiboot/sly_handoff.h)
+ * Slyvixen - the RAM mailbox: what the running image leaves for the next boot
+ * (format in slyvixen/handoff.h)
  *
  * First thing on a boot, before the decision, the bootloader looks in the
  * handoff buffer of the image it started last (and, should the log not know,

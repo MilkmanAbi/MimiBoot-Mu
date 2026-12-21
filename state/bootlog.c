@@ -1,5 +1,5 @@
 /*
- * MimiBoot - boot control log (see include/slyvixen/bootlog.h)
+ * Slyvixen - boot control log (see include/slyvixen/bootlog.h)
  */
 #include "sly/kernel.h"
 #include <string.h>

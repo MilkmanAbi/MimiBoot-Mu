@@ -1,5 +1,5 @@
 /*
- * MimiBoot - LMS signature verification (RFC 8554, NIST SP 800-208), CONFIG_LMS
+ * Slyvixen - LMS signature verification (RFC 8554, NIST SP 800-208), CONFIG_LMS
  *
  * Single-level LMS with SHA-256 (n = m = 32) or SHA-256/192 (24), any tree
  * height 5..25 and Winternitz width 1/2/4/8. Hash-based: its security rests on

@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -62,35 +63,42 @@ def main():
     cc = os.environ.get("FUZZ_CC") or shutil.which("clang") or "clang"
     work = Path(tempfile.mkdtemp(prefix="mu-fuzz-"))
     crashes = ROOT / "tests/fuzz/crashes"
-    bad = []
-    for t in targets:
+
+    def fuzz(t):
+        """-> (is it clean, what to print)"""
         exe = work / f"fuzz_{t}"
         src = list(KERNEL) + ["tests/sim_port.c", f"tests/fuzz/fuzz_{t}.c"]
         r = subprocess.run([cc, "-g", "-O1", "-std=c11", "-fsanitize=fuzzer,address,undefined",
                             "-fno-sanitize-recover=undefined", "-D_GNU_SOURCE", *FEATURES, "-I.", "-Iinclude",
                             *src, "-o", str(exe)], cwd=ROOT, capture_output=True, text=True)
         if r.returncode:
-            print(f"[{t}] build failed\n{r.stdout}{r.stderr}")
-            bad.append(t)
-            continue
+            return False, f"[{t}] build failed\n{r.stdout}{r.stderr}"
         corpus, seed = work / f"corpus_{t}", work / f"seed_{t}"
         corpus.mkdir()
         seeds(t, seed)
         art = work / f"art_{t}"
         art.mkdir()
-        r = subprocess.run([str(exe), f"-max_total_time={secs}", "-timeout=10", "-rss_limit_mb=2048",
+        r = subprocess.run([str(exe), f"-max_total_time={secs}", "-timeout=10", "-rss_limit_mb=1024",
                             "-print_final_stats=1", f"-artifact_prefix={art}/", str(corpus), str(seed)],
-                           cwd=ROOT, capture_output=True, text=True)
+                           cwd=ROOT, capture_output=True, text=True, errors="replace")
         found = list(art.iterdir())
         stats = [ln for ln in r.stderr.splitlines() if ln.startswith(("stat::number_of_executed_units", "#")) and
                  ("DONE" in ln or "number_of" in ln)]
-        print(f"[{t}] {'CRASH' if found or r.returncode else 'ok'}  " + "  ".join(s.strip() for s in stats[-2:]))
-        if found or r.returncode:
+        crashed = bool(found or r.returncode)
+        said = f"[{t}] {'CRASH' if crashed else 'ok'}  " + "  ".join(s.strip() for s in stats[-2:])
+        if crashed:
             crashes.mkdir(exist_ok=True)
             for f in found:
                 shutil.copy(f, crashes / f"{t}-{f.name}")
-            print("\n".join(r.stderr.splitlines()[-40:]))
-            bad.append(t)
+            said += "\n" + "\n".join(r.stderr.splitlines()[-40:])
+        return not crashed, said
+
+    bad = []
+    with ThreadPoolExecutor(min(len(targets), os.cpu_count() or 1)) as pool:      # (one CPU and up to 1 GB each)
+        for t, (clean, said) in zip(targets, pool.map(fuzz, targets)):
+            print(said, flush=True)
+            if not clean:
+                bad.append(t)
     print(f"fuzz: {len(targets) - len(bad)}/{len(targets)} clean ({secs} s each)")
     return 1 if bad else 0
 

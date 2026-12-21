@@ -46,7 +46,7 @@ def tree_checks(db: Db):
         cfg = Config(db, name)
         cfg._sync()
         y = {s for s in ("KERNEL_FULL", "KERNEL_MICRO", "BUILD_MCU", "BUILD_PICO", "BUILD_AVR", "BUILD_GENERIC") if k.syms[s].tri_value == 2}
-        want = {{"komorebi": "KERNEL_FULL", "lite": "KERNEL_MICRO"}[t.core], "BUILD_" + t.build.upper()}
+        want = {{"full": "KERNEL_FULL", "micro": "KERNEL_MICRO"}[t.core], "BUILD_" + t.build.upper()}
         check(f"{name}: Kconfig ({sorted(y)}) and its SoC data ({t.core}, {t.build}) agree", y == want)
         check(f"{name}: board module {t.dir} has a defconfig", (ROOT / t.dir / "defconfig").exists())
         check(f"{name}: board directory name is the board name", t.dir.endswith("/" + name))

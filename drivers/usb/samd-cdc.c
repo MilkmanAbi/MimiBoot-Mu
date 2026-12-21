@@ -1,5 +1,5 @@
 /*
- * MimiBoot-Mu - the console over native USB on SAM D21 / D51 (CONFIG_CONSOLE_USB)
+ * Slyvixen - the console over native USB on SAM D21 / D51 (CONFIG_CONSOLE_USB)
  *
  * One CDC-ACM port: the menu, the command line, uploads and SMP all run over
  * it unchanged. TinyUSB (third_party/tinyusb, 0.21.0, unmodified) does the
@@ -234,15 +234,15 @@ const uint16_t* tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
         out[0] = (uint16_t)((TUSB_DESC_STRING << 8) | 4);
         return out;
     }
-    if (index == 1) s = "MimiBoot";
-    else if (index == 2) s = "MimiBoot " SLY_BOARD_NAME;
+    if (index == 1) s = "Slyvixen";
+    else if (index == 2) s = "Slyvixen " SLY_BOARD_NAME;
     else if (index == 3) {                                  // the chip's 128-bit serial number
         static const uint32_t words[4] = SERIAL_WORDS;
         for (int w = 0; w < 4; w++)
             for (int i = 0; i < 8; i++) buf[w * 8 + i] = "0123456789ABCDEF"[(REG32(words[w]) >> (28 - 4 * i)) & 15];
         buf[32] = 0;
         s = buf;
-    } else if (index == 4) s = "MimiBoot console";
+    } else if (index == 4) s = "Slyvixen console";
     else return NULL;
     size_t n = 0;
     for (; s[n] && n < 32; n++) out[1 + n] = (uint8_t)s[n];
