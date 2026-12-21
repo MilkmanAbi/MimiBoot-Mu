@@ -6,8 +6,11 @@
  * is enough here: while the image to boot is already in the run slot, only the slots'
  * headers are read from the external flash.
  *
- * SLY_EXT_{SCK,MOSI,MISO,CS}_{PORT,PIN} come from the build, and SLY_EXT_HIGH, the
- * pins to hold high (WP# and HOLD# where a board wires them to the MCU).
+ * There can be two of them, the external flash's (SLY_EXT_{SCK,MOSI,MISO,CS}_{PORT,PIN},
+ * from the build) and the SD card's (SLY_CARD_...), on pins of their own or sharing all
+ * but the chip select. SLY_EXT_HIGH: pins to hold high (WP# and HOLD#, where a board
+ * wires them to the MCU). The code is in drivers/spi/gpio-bus.h, once per bus, so that
+ * the pins are constants in it.
  */
 #include "sly/kernel.h"
 #include "sly/soc.h"
@@ -49,46 +52,30 @@ static void release(int port, int pin) {
 #error "no GPIO for this vendor"
 #endif
 
+#if CONFIG_EXT_FLASH
+#define BUS(x)      ext_##x
+#define PIN(w)      SLY_EXT_##w##_PORT, SLY_EXT_##w##_PIN
 #ifdef SLY_EXT_HIGH
-static const uint8_t high[][2] = SLY_EXT_HIGH;
+#define HIGH_PINS   SLY_EXT_HIGH
+#endif
+#if CONFIG_CARD_UPDATE
+#define OTHER_CS    SLY_CARD_CS_PORT, SLY_CARD_CS_PIN
+#endif
+#include "drivers/spi/gpio-bus.h"
+const sly_spi_t sly_gpio_spi = { ext_open, ext_select, ext_xfer, NULL, ext_close };
+#undef BUS
+#undef PIN
+#undef HIGH_PINS
+#undef OTHER_CS
 #endif
 
-static void spi_open(void) {
-    out(SLY_EXT_CS_PORT, SLY_EXT_CS_PIN, true);
-    out(SLY_EXT_SCK_PORT, SLY_EXT_SCK_PIN, false);
-    out(SLY_EXT_MOSI_PORT, SLY_EXT_MOSI_PIN, true);
-    in_up(SLY_EXT_MISO_PORT, SLY_EXT_MISO_PIN);                     // so a chip that isn't there reads 0xFF, not noise
-#ifdef SLY_EXT_HIGH
-    for (unsigned i = 0; i < sizeof high / sizeof high[0]; i++) out(high[i][0], high[i][1], true);
+#if CONFIG_CARD_UPDATE && !defined(SLY_CM_CLIENT)
+#define BUS(x)      card_##x
+#define PIN(w)      SLY_CARD_##w##_PORT, SLY_CARD_##w##_PIN
+#define SLOW_CLOCK  1
+#if CONFIG_EXT_FLASH
+#define OTHER_CS    SLY_EXT_CS_PORT, SLY_EXT_CS_PIN
 #endif
-}
-
-static void spi_select(bool on) {
-    if (!on) pin_write(SLY_EXT_SCK_PORT, SLY_EXT_SCK_PIN, false);
-    pin_write(SLY_EXT_CS_PORT, SLY_EXT_CS_PIN, !on);
-}
-
-static void spi_xfer(const uint8_t* tx, uint8_t* rx, size_t n) {
-    for (size_t i = 0; i < n; i++) {
-        uint8_t o = tx ? tx[i] : 0xFF, v = 0;
-        for (int b = 0; b < 8; b++, o = (uint8_t)(o << 1)) {
-            pin_write(SLY_EXT_MOSI_PORT, SLY_EXT_MOSI_PIN, o & 0x80u);
-            pin_write(SLY_EXT_SCK_PORT, SLY_EXT_SCK_PIN, true);      // both ends sample on this edge
-            v = (uint8_t)(v << 1 | pin_read(SLY_EXT_MISO_PORT, SLY_EXT_MISO_PIN));
-            pin_write(SLY_EXT_SCK_PORT, SLY_EXT_SCK_PIN, false);
-        }
-        if (rx) rx[i] = v;
-    }
-}
-
-const sly_spi_t sly_gpio_spi = { spi_open, spi_select, spi_xfer };
-
-void sly_gpio_spi_release(void) {
-    release(SLY_EXT_SCK_PORT, SLY_EXT_SCK_PIN);
-    release(SLY_EXT_MOSI_PORT, SLY_EXT_MOSI_PIN);
-    release(SLY_EXT_MISO_PORT, SLY_EXT_MISO_PIN);
-    release(SLY_EXT_CS_PORT, SLY_EXT_CS_PIN);
-#ifdef SLY_EXT_HIGH
-    for (unsigned i = 0; i < sizeof high / sizeof high[0]; i++) release(high[i][0], high[i][1]);
+#include "drivers/spi/gpio-bus.h"
+const sly_spi_t sly_card_spi = { card_open, card_select, card_xfer, card_speed, card_close };
 #endif
-}

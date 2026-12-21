@@ -30,7 +30,7 @@ SIZE_RE = re.compile(r"^\s*(\d+)\s*([KM]?)\s*$", re.I)
 # they never become C macros.
 TOOL_ONLY = {"LAYOUT", "AUX_SLOTS", "KEYS", "REVOKE_KEYS", "ENC_KEY", "UNLOCK_KEYS", "BOOT_SIZE", "STAGE1_SIZE",
              "STAGE1_VERSION", "STAGE1_SECURITY", "S1_KEYS", "STAGE1_SIGN_KEY", "OUTPUT_DIR", "EXPORT_SOURCE",
-             "DATA_SIZE", "LTO", "EXT_FLASH_SIZE", "EXT_FLASH_PINS"}
+             "DATA_SIZE", "LTO", "EXT_FLASH_SIZE", "EXT_FLASH_PINS", "CARD_FILE", "CARD_PINS"}
 
 # The top-level menus: Kconfig menus have no ids or help text, so they live here
 # (a menu not listed gets an id from its title and no help).
@@ -745,6 +745,19 @@ class Config:
                 if not e("REQUIRE_SIGNATURE"):
                     out.append(("warn", "images on the external flash can be changed by anyone with a probe: "
                                         "'Refuse unsigned images' (REQUIRE_SIGNATURE) stops changed ones from running"))
+            if e("CARD_UPDATE"):
+                from .gen import card_pins
+                from .layout import LayoutError
+                try:
+                    card_pins(self)
+                except (LayoutError, ValueError) as ex:
+                    out.append(("error", str(ex)))
+                name = str(e("CARD_FILE") or "")
+                if not 0 < len(name) <= 60 or any(c in '/\\:*?"<>|' or not " " <= c <= "~" for c in name):
+                    out.append(("error", f"CARD_FILE: a plain file name (letters, digits, no folders), not {name!r}"))
+                if not e("REQUIRE_SIGNATURE"):
+                    out.append(("warn", "anyone with a card can install any image: 'Refuse unsigned images' "
+                                        "(REQUIRE_SIGNATURE) keeps it to yours"))
             if e("TWO_STAGE"):
                 slots = {"single": 1, "ab": 2, "ab+golden": 3}.get(e("LAYOUT") or "ab", 2) + int(e("AUX_SLOTS") or 0)
                 if slots + 2 > 6:

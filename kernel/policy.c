@@ -1087,11 +1087,12 @@ void sly_main(const sly_platform_t *p) {
     int faulted = p->sys->fault_slot ? p->sys->fault_slot() : -1;
     bool mailbox_read = false;      // the mailbox: read once per power-up, before the first decision
     unsigned failed = 0;            // boots that came back since the console last had a say
+    bool card_read = !CONFIG_CARD_UPDATE || !CONFIG_CARD_AUTO;      // the card: looked at once per power-up
     if (faulted == SLY_FAULT_ELSEWHERE) {
         // The bootloader itself faulted, checking no slot: a bug, or RAM / a peripheral an
         // image left odd. Doing the same again would fault again, before anyone could step
         // in: leave the last image's RAM alone and offer the console first.
-        mailbox_read = true;
+        mailbox_read = card_read = true;
         flags |= SLY_F_MENU;
     }
     for (;;) {
@@ -1120,6 +1121,11 @@ void sly_main(const sly_platform_t *p) {
         if(log.cur.request==SLY_REQ_NONE)flags|=SLY_F_MENU;
         else if(log.cur.request==SLY_REQ_BOOT_ONCE||log.cur.request==SLY_REQ_ENTRY_ONCE||log.cur.request==SLY_REQ_CONTROL)flags&=~SLY_F_MENU;
 #endif
+#if CONFIG_CARD_UPDATE
+        if (!card_read && !blind) // an update on a card: in its slot before the decision is made
+            sly_card_update(p, &log, -1, SLY_CARD_NEWER);
+#endif
+        card_read = true;
         sly_boot_progress(3);
         sly_config_load(p, &cfg);
         sly_boot_progress(4);

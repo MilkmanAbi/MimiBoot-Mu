@@ -541,7 +541,7 @@ static void cmd_cfg(const sly_platform_t* p, sly_config_t* cfg, int argc, char**
 // Boot menu
 // ---------------------------------------------------------------------------
 
-typedef enum { MENU_AUTO, MENU_BOOT, MENU_EDIT, MENU_SHELL, MENU_REBOOT, MENU_ROM } menu_result_t;
+typedef enum { MENU_AUTO, MENU_BOOT, MENU_EDIT, MENU_SHELL, MENU_REBOOT, MENU_ROM, MENU_CARD } menu_result_t;
 
 // One line saying what this build enforces, yellow when it is weaker than
 // signed-only + hash every boot + a locked bootloader (where the port can).
@@ -585,6 +585,7 @@ static void draw_menu(const sly_platform_t* p, const sly_bcl_t* log, const sly_c
         sly_printf(p, "%s\033[0m\n", i == dflt ? "  <- default" : "");
     }
     put(p, CONFIG_SHELL ? "\n   e  edit args    c  command line    r  reboot" : "\n   e  edit args    r  reboot");
+    if (CONFIG_CARD_UPDATE && p->card) put(p, "    i  install from card");
     put(p, p->sys->reboot_rom ? "    u  ROM loader\n\n" : "\n\n");
     if (secs >= 0) sly_printf(p, "   booting %s in %d s, any key stops the countdown   ", cfg->e[dflt].name, secs);
     else put(p, "   up/down + enter, or 1-8                                    ");
@@ -614,6 +615,7 @@ static menu_result_t menu(const sly_platform_t* p, const sly_bcl_t* log, const s
         else if (CONFIG_SHELL && (c == 'c' || c == 'C')) return MENU_SHELL;
         else if (c == 'r' || c == 'R') return MENU_REBOOT;
         else if (c == 'u' || c == 'U') return MENU_ROM;
+        else if (CONFIG_CARD_UPDATE && p->card && (c == 'i' || c == 'I')) return MENU_CARD;
         draw_menu(p, log, cfg, info, sel, dflt, secs);
     }
 }
@@ -637,6 +639,10 @@ static const char* help =
     "  ramboot [args...]       receive a RAM image (mbtool ramboot) and start it, flash untouched\n"
     "  erase <slot>            wipe a slot (asks first)\n"
     "  cfg show|recv|reset     the boot config\n"
+#if CONFIG_CARD_UPDATE
+    "  card                    what is on the SD card (" SLY_CARD_FILE ")\n"
+    "  card install [slot]     install it, whatever its version (golden: card install g force)\n"
+#endif
 #if CONFIG_OS_HOOKS
     "  last                    how the previous run ended (what the OS said, or the reset cause)\n"
 #endif
@@ -899,6 +905,15 @@ static bool shell(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, sl
             int rc = sly_slot_erase(p, slot, p->layout->slot[slot].size - SLY_IMG_PAYLOAD_OFF);
             sly_printf(p, "%s\n", rc == SLY_OK ? "erased" : "erase FAILED");
         } else if (!strcmp(cmd, "cfg")) cmd_cfg(p, cfg, argc, argv);
+#if CONFIG_CARD_UPDATE
+        else if (!strcmp(cmd, "card")) {
+            int to = argc > 2 ? sly_slot_parse(p, argv[2]) : -1;
+            if (argc < 2) sly_card_update(p, log, -1, SLY_CARD_LOOK);
+            else if (strcmp(argv[1], "install") || (argc > 2 && !sly_slot_is_app(p, to))) put(p, "card | card install [slot]\n");
+            else if (sly_slot_role(p, to) == SLY_ROLE_GOLDEN && (argc < 4 || strcmp(argv[3], "force"))) put(p, "golden is the recovery image: 'card install g force' (and it must be a newer version)\n");
+            else sly_card_update(p, log, to, SLY_CARD_FORCE);
+        }
+#endif
 #if CONFIG_OS_HOOKS
         else if (!strcmp(cmd, "last")) cmd_last(p);
 #endif
@@ -1004,6 +1019,14 @@ void sly_console(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, sly
             case MENU_REBOOT:
                 if (p->sys->reboot) p->sys->reboot();
                 return;
+            case MENU_CARD:
+#if CONFIG_CARD_UPDATE
+                if (console_locked()) { put(p, "locked: installing needs 'unlock' in the command line\n"); getc_wait(p, 3000); break; }
+                if (sly_card_update(p, log, -1, SLY_CARD_FORCE) == SLY_OK) return;       // a fresh decision: it boots
+                put(p, "(press a key)\n");
+                getc_wait(p, 60000);
+#endif
+                break;
             case MENU_ROM:
                 // the chip's ROM loader can read and write flash: as much as the console itself
                 if (console_locked()) { put(p, "locked: the ROM loader needs 'unlock' in the command line\n"); getc_wait(p, 3000); break; }

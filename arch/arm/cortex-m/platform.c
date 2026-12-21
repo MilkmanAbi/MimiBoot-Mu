@@ -22,6 +22,7 @@
  * Built with -DSLY_CM_CLIENT the same file is the app side instead: only the
  * flash, layout and reboot parts, as sly_mcu_port for client/sly_client.c.
  */
+#include "sly/block.h"
 #include "sly/flash-map.h"
 #include "sly/kernel.h"
 #include "sly/soc.h"
@@ -446,7 +447,7 @@ static void quiesce(void) {
 #endif
     mcu_pins_release();
 #if CONFIG_EXT_FLASH && !defined(SLY_CM_STAGE0)
-    sly_gpio_spi_release();
+    sly_gpio_spi.close();
 #endif
 #endif
     mcu_restore();
@@ -682,8 +683,14 @@ static const sly_boot_t boot = {
     .can_start = can_start, .launch = launch, .ram_ptr = ram_ptr, .launch_ram = launch_ram,
     .capabilities = caps, .loader_hash = LOADER_HASH, .stage1_slot = STAGE1_SLOT,
 };
+#if CONFIG_CARD_UPDATE
+static const sly_block_t sd_card = SLY_SD_CARD("sd", &sly_card_spi);
+#define CARD (&sd_card)
+#else
+#define CARD NULL
+#endif
 const sly_platform_t sly_mcu_port = {
-    .name = SLY_BOARD_NAME, .target = SLY_TARGET, .layout = &layout, .arch = SLY_ARCH_ARM,
+    .name = SLY_BOARD_NAME, .target = SLY_TARGET, .layout = &layout, .arch = SLY_ARCH_ARM, .card = CARD,
     .trust = &trust, .flash = BOARD_FLASH, .console = &console, .wdt = &wdt, .sys = &sys, .boot = &boot,
     .store = FLOOR,
 };

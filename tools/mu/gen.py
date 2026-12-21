@@ -219,41 +219,57 @@ def mcu_layout(cfg: Config, boot_bytes: int | None = None, s1_bytes: int | None 
                 data_bytes(cfg), bool(cfg.effective("RUN_SLOT")), ext_flash(cfg)[0])
 
 
+def spi_pins(cfg: Config, opt: str, text: str) -> list[tuple[int, int]]:
+    """the pins an option names (SCK MOSI MISO CS, maybe more), if they are free to use"""
+    pins = text.replace(",", " ").split()
+    if len(pins) < 4:
+        raise LayoutError(f'{opt}: which pins? SCK, MOSI, MISO and CS, like "PB13 PB15 PB14 PB12"')
+    try:
+        at = [parse_pin(p) for p in pins]
+    except ValueError as e:
+        raise LayoutError(f"{opt}: {e}") from None
+    if len(set(at)) != len(at):
+        raise LayoutError(f"{opt} names a pin twice")
+    used = {parse_pin(cfg.t.get(k)): f"the console's {k.upper()} pin" for k in ("tx", "rx") if cfg.t.get(k)}
+    if cfg.t.get("vendor") == "stm32":
+        used |= {(0, 13): "the debug port's SWDIO", (0, 14): "the debug port's SWCLK"}
+        if cfg.t.family["gpio"]["kind"] == "f1":            # GPIOs only after a remap the bootloader doesn't do
+            used |= {(0, 15): "the debug port's JTDI", (1, 3): "the debug port's JTDO", (1, 4): "the debug port's NJTRST"}
+    for kind, o in (("led", "BOARD_LED"), ("button", "BOARD_BUTTON")):
+        if cfg.t.board.get(kind) and cfg.effective(o):
+            used[parse_pin(cfg.t.board[kind])] = f"the board's {kind} ({o}=n leaves it alone)"
+    for p, name in zip(at, pins):
+        if p in used:
+            raise LayoutError(f"{opt}: {name} is {used[p]}")
+    return at
+
+
 def ext_flash(cfg: Config) -> tuple[int, list[tuple[int, int]]]:
     """the external flash (EXT_FLASH): its size and pins (SCK, MOSI, MISO, CS, then the ones to hold high); 0 without one"""
     if not cfg.effective("EXT_FLASH"):
         return 0, []
     board = cfg.t.board.get("spi_flash") or {}
     size = str(cfg.effective("EXT_FLASH_SIZE") or board.get("size") or "").strip().upper()
-    pins = str(cfg.effective("EXT_FLASH_PINS") or board.get("pins") or "").replace(",", " ").split()
     if not size:
         raise LayoutError("how big is the external flash? set EXT_FLASH_SIZE (a W25Q64 is 8M)")
-    if len(pins) < 4:
-        raise LayoutError('where is the external flash? set EXT_FLASH_PINS to its SCK, MOSI, MISO and CS pins ("PA5 PA7 PA6 PA4")')
     n = parse_size(size)
     if not 64 * 1024 <= n <= 16 << 20 or n % 4096:
         raise LayoutError(f"EXT_FLASH_SIZE {size}: 64K to 16M, in 4 KB sectors (bytes, not bits: a W25Q64 is 8M)")
-    try:
-        at = [parse_pin(p) for p in pins]
-    except ValueError as e:
-        raise LayoutError(f"EXT_FLASH_PINS: {e}") from None
-    if len(set(at)) != len(at):
-        raise LayoutError("EXT_FLASH_PINS names a pin twice")
-    if cfg.t.get("vendor") == "stm32":
-        jtag = {(0, 13): "SWDIO", (0, 14): "SWCLK"}
-        if cfg.t.family["gpio"]["kind"] == "f1":            # GPIOs only after a remap the bootloader doesn't do
-            jtag |= {(0, 15): "JTDI", (1, 3): "JTDO", (1, 4): "NJTRST"}
-        for p, name in zip(at, pins):
-            if p in jtag:
-                raise LayoutError(f"EXT_FLASH_PINS: {name} is the debug port's {jtag[p]}: take another pin")
-    used = {parse_pin(cfg.t.get(k)): f"the console's {k.upper()} pin" for k in ("tx", "rx") if cfg.t.get(k)}
-    for kind, opt in (("led", "BOARD_LED"), ("button", "BOARD_BUTTON")):
-        if cfg.t.board.get(kind) and cfg.effective(opt):
-            used[parse_pin(cfg.t.board[kind])] = f"the board's {kind} ({opt}=n leaves it alone)"
-    for p, name in zip(at, pins):
-        if p in used:
-            raise LayoutError(f"EXT_FLASH_PINS: {name} is {used[p]}")
-    return n, at
+    return n, spi_pins(cfg, "EXT_FLASH_PINS", str(cfg.effective("EXT_FLASH_PINS") or board.get("pins") or ""))
+
+
+def card_pins(cfg: Config) -> list[tuple[int, int]]:
+    """the SD card's SCK, MOSI, MISO, CS (CARD_UPDATE); [] without one"""
+    if not cfg.effective("CARD_UPDATE"):
+        return []
+    board = cfg.t.board.get("sd_card") or {}
+    at = spi_pins(cfg, "CARD_PINS", str(cfg.effective("CARD_PINS") or board.get("pins") or ""))
+    if len(at) != 4:
+        raise LayoutError("CARD_PINS: four pins, SCK MOSI MISO CS")
+    _, ext = ext_flash(cfg)
+    if ext and at[:3] != ext[:3] and set(at[:3]) & set(ext) or at[3] in ext or set(at[:3]) & set(ext[3:]):
+        raise LayoutError("CARD_PINS and EXT_FLASH_PINS: share all of SCK, MOSI and MISO, or none; CS has to be its own")
+    return at
 
 
 def ext_macros(cfg: Config) -> list[str]:
@@ -497,6 +513,11 @@ def mcu_header(cfg: Config, lay: Layout, loader_ram: int, overrides: dict | None
                   f"#define SLY_FLOOR_ENTRY {entry}u", f"#define SLY_FLOOR_UNIT 0x{floor_unit(cfg, lay):x}u"]
     lines += VENDOR_MACROS[t.get("vendor")](cfg)
     lines += ext_macros(cfg)
+    card = card_pins(cfg)
+    if card:
+        lines.append(f'#define SLY_CARD_FILE "{cfg.effective("CARD_FILE")}"')
+        for name, (port, pin) in zip(("SCK", "MOSI", "MISO", "CS"), card):
+            lines += [f"#define SLY_CARD_{name}_PORT {port}", f"#define SLY_CARD_{name}_PIN {pin}"]
     lines += ["", "/* flash layout (offsets from SLY_FLASH_BASE) */", layout_init(lay), "", "#endif", ""]
     return "\n".join(lines)
 

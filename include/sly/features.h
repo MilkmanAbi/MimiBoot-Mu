@@ -69,6 +69,12 @@
 #ifndef CONFIG_EXT_FLASH
 #define CONFIG_EXT_FLASH       0   /* the slots on an external SPI flash (drivers/flash/spi-nor.c), next to a run slot */
 #endif
+#ifndef CONFIG_CARD_UPDATE
+#define CONFIG_CARD_UPDATE     0   /* install an image from a file on an SD card (kernel/card.c) */
+#endif
+#ifndef CONFIG_CARD_AUTO
+#define CONFIG_CARD_AUTO       1   /* ... a newer one by itself at power-up; 0: only when asked in the menu / console */
+#endif
 #ifndef CONFIG_RUN_SLOT
 #define CONFIG_RUN_SLOT        0   /* images run from one place, copied there from their slot (SLY_ROLE_RUN) */
 #endif

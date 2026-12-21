@@ -195,6 +195,7 @@ typedef struct sly_boot {
 } sly_boot_t;
 
 /* One board: the devices above, its flash layout, its trust settings */
+typedef struct sly_block sly_block_t;       /* include/sly/block.h */
 typedef struct sly_platform {
     const char* name;           /* "rp2350", "sim" */
     const char* target;         /* images must carry this in hdr.target */
@@ -207,6 +208,7 @@ typedef struct sly_platform {
     const sly_sys_t* sys;
     const sly_boot_t* boot;
     const sly_floor_store_t* store;     /* protected copies of the rollback floors (NULL: the log only) */
+    const sly_block_t* card;            /* CONFIG_CARD_UPDATE: a card with updates on it (NULL: none) */
 } sly_platform_t;
 
 /* all-NULL classes, for platforms without one */

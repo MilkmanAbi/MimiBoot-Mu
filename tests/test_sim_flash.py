@@ -4,7 +4,8 @@ drivers/flash/samd-nvmctrl.c against tests/sim_samd.c (SAM D21, D51) and
 drivers/flash/stm32-flash.c against tests/sim_stm32.c (the three controllers, each
 erase geometry, caches on as an app or the reset state leaves them), and
 drivers/flash/spi-nor.c over drivers/spi/gpio-spi.c against tests/sim_spinor.c (a
-chip on the pins of each vendor's GPIO block).
+chip on the pins of each vendor's GPIO block), and drivers/block/sd-spi.c the same
+way against tests/sim_sdcard.c.
 Needs a host C compiler (gcc / clang; HOST_CC overrides)."""
 import os
 import shutil
@@ -34,7 +35,15 @@ def spi(vendor, *more):
     pins = {"SCK": (1, 3), "MOSI": (1, 5), "MISO": (0, 4), "CS": (0, 15)}
     return ["tests/sim_spinor.c", "drivers/flash/spi-nor.c", "drivers/spi/gpio-spi.c", f"-DSLY_VENDOR_{vendor}=1", *more,
             *[f"-DSLY_EXT_{n}_{k}={v[i]}" for n, v in pins.items() for i, k in enumerate(("PORT", "PIN"))],
-            "-DSLY_EXT_HIGH={{0,6},{1,7}}", "-DSLY_SPI_NOR_POLLS=2000u"]
+            "-DSLY_EXT_HIGH={{0,6},{1,7}}", "-DSLY_SPI_NOR_POLLS=2000u", "-DCONFIG_EXT_FLASH=1", "-DCONFIG_RUN_SLOT=1"]
+
+
+def sd(vendor, *more):
+    """the SD card driver on this vendor's GPIO"""
+    pins = {"SCK": (1, 3), "MOSI": (1, 5), "MISO": (0, 4), "CS": (0, 15)}
+    return ["tests/sim_sdcard.c", "drivers/block/sd-spi.c", "drivers/spi/gpio-spi.c", f"-DSLY_VENDOR_{vendor}=1", *more,
+            *[f"-DSLY_CARD_{n}_{k}={v[i]}" for n, v in pins.items() for i, k in enumerate(("PORT", "PIN"))],
+            "-DCONFIG_CARD_UPDATE=1", "-DSLY_CLOCK_HZ=8000000u"]
 
 
 def stm32_gpio(kind, base, stride, rcc_off, bit0):
@@ -64,6 +73,10 @@ CASES = {
     "spi-nor-samd51": spi("SAMD", "-DSLY_SAMD_SERIES=51"),
     "spi-nor-stm32f1": spi("STM32", *stm32_gpio(0, "0x40010800", "0x400", "0x18", 2)),
     "spi-nor-stm32f4": spi("STM32", *stm32_gpio(1, "0x40020000", "0x400", "0x30", 0)),
+    "sd-card-nrf": sd("NRF"),
+    "sd-card-samd51": sd("SAMD", "-DSLY_SAMD_SERIES=51"),
+    "sd-card-stm32f1": sd("STM32", *stm32_gpio(0, "0x40010800", "0x400", "0x18", 2)),
+    "sd-card-stm32f4": sd("STM32", *stm32_gpio(1, "0x40020000", "0x400", "0x30", 0)),
     "stm32g0b1": stm32("L4G0G4", L4, 512, [(256, 2)], *bank(128, 13, 256, "0x3FF"), acr="0x200"),
 }
 

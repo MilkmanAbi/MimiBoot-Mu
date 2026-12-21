@@ -1,3 +1,4 @@
-# SPI buses
+# SPI buses on GPIO pins: the external flash's, the SD card's (a file met twice is built once)
 boot-$(CONFIG_EXT_FLASH)   += gpio-spi.c
+boot-$(CONFIG_CARD_UPDATE) += gpio-spi.c
 client-$(CONFIG_EXT_FLASH) += gpio-spi.c

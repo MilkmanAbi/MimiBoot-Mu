@@ -104,6 +104,18 @@ int sly_slot_reinstalled(sly_bcl_t* b, int slot, bool only_damage) {
     return sly_bcl_commit(b, &r);
 }
 
+// The A/B slot an update goes to: the one that isn't active
+int sly_update_slot(const sly_platform_t* p, const sly_bcl_t* log) {
+    int ab[2] = { -1, -1 }, n = 0;
+    for (int i = 0; i < p->layout->n_slots && n < 2; i++)
+        if (sly_slot_role(p, i) == SLY_ROLE_AB) ab[n++] = i;
+    if (n < 2) return ab[0];
+    // not over a good image when the other one isn't (whatever "active" says)
+    bool g0 = log->cur.slot[ab[0]].state == SLY_ST_GOOD, g1 = log->cur.slot[ab[1]].state == SLY_ST_GOOD;
+    if (g0 != g1) return g0 ? ab[1] : ab[0];
+    return log->cur.active == ab[0] ? ab[1] : ab[0];
+}
+
 int sly_bcl_commit(sly_bcl_t* b, const sly_bcl_rec_t* next) {
     const sly_platform_t* p = b->port;
     if (b->unreadable) return SLY_E_IO;

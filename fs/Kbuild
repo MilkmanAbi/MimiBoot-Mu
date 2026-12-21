@@ -1,0 +1,2 @@
+# File systems, read-only: what a card with an update on it is likely to have
+boot-$(CONFIG_CARD_UPDATE) += fat.c

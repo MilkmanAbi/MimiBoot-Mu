@@ -18,6 +18,8 @@ typedef struct sly_spi {
     void (*select)(bool on);            /* chip select (on: low) */
     /* n bytes both ways, MSB first: tx NULL sends 0xFF, rx NULL drops what comes in */
     void (*xfer)(const uint8_t* tx, uint8_t* rx, size_t n);
+    void (*speed)(bool fast);           /* slow: at most 400 kHz (an SD card until it is up); NULL: one speed */
+    void (*close)(void);                /* its pins back as reset leaves them */
 } sly_spi_t;
 
 typedef struct {
@@ -33,8 +35,7 @@ int sly_spi_nor_program(const sly_flash_t* f, uint32_t off, const void* buf, siz
     { .name = (nm), .read = sly_spi_nor_read, .erase = sly_spi_nor_erase, .program = sly_spi_nor_program, \
       .xip_base = SLY_NO_XIP, .priv = (chip) }
 
-/* the bus on four pins the build names (drivers/spi/gpio-spi.c), and those pins back as reset leaves them */
-extern const sly_spi_t sly_gpio_spi;
-void sly_gpio_spi_release(void);
+/* buses on pins the build names (drivers/spi/gpio-spi.c): the external flash's, the SD card's */
+extern const sly_spi_t sly_gpio_spi, sly_card_spi;
 
 #endif

@@ -33,6 +33,8 @@ chip's (`flash = "16M"` for a board with a bigger flash chip than usual).
 | `probe` | the debug probe on the board, for `mu flash` with OpenOCD: `stlink`, `jlink`, `cmsis-dap` |
 | `[qemu]` | the board runs in QEMU (`mu run`): `machine`, and for parallel-flash machines `pflash`, `bank_size`, `slots` (tools/mu/run.py) |
 | `flash` | a board whose flash differs from its chip's |
+| `[spi_flash]` | an SPI flash on the board, for EXT_FLASH: `size` (bytes: "2M"), `pins` ("SCK MOSI MISO CS", then pins to hold high) |
+| `[sd_card]` | a card slot on SPI pins, for CARD_UPDATE: `pins` ("SCK MOSI MISO CS") |
 
 Pins: `"A9"` / `"PC13"` on STM32, AVR and SAM D; `"P0.06"` on nRF.
 

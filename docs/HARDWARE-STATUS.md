@@ -121,6 +121,13 @@ against a bit-level model of the flash on each vendor's GPIO block
 (power cuts and failures at every access) and on the nRF51 in QEMU, with the slots
 in its own flash. Details: [EXTERNAL-FLASH.md](EXTERNAL-FLASH.md).
 
+### Updates from an SD card (added 21 December 2026)
+
+**Model** and **host**, never a real card: the driver and its pins ran against a model
+of SD cards on each vendor's GPIO block (`tests/sim_sdcard.c`), the FAT reader and
+the installing on the simulated board with file systems made by mkfs.fat and mtools
+(`tests/test_card.py`), and fuzzed. Details: [SD-CARD.md](SD-CARD.md).
+
 ### Not done / not claimed
 
 - **STM32 flash: only the F0/F1/F3 driver has run, on an F103.** The F2/F4/F7 and

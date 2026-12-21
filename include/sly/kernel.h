@@ -354,6 +354,20 @@ typedef struct {
 
 int sly_recv(const sly_recv_t* r, sly_image_hdr_t* hdr_out);
 
+/* the A/B slot an update goes to: the one that isn't active, never over the only good image */
+int  sly_update_slot(const sly_platform_t* p, const sly_bcl_t* log);
+
+/* ---- an update from a file on a card (kernel/card.c) --------------------------- */
+#ifndef SLY_CARD_FILE
+#define SLY_CARD_FILE "update.mimg"
+#endif
+#define SLY_CARD_LOOK    0      /* just say what is on the card */
+#define SLY_CARD_NEWER   1      /* install it if it is newer than what is here (at power-up) */
+#define SLY_CARD_FORCE   2      /* install it: someone asked for this one */
+/* slot: where to (-1: sly_update_slot()). SLY_OK: installed, the next decision will find it;
+ * SLY_E_BADARG: nothing to do. Says what it finds on the console (at power-up only if there is a file). */
+int  sly_card_update(const sly_platform_t* p, sly_bcl_t* log, int slot, int how);
+
 /* the flash-slot sink (ctx = sly_slot_sink_t*) */
 typedef struct { const sly_platform_t* p; int slot; sly_image_hdr_t hdr; } sly_slot_sink_t;
 int sly_sink_slot_check(void* ctx, const sly_image_hdr_t* hdr);     /* begin without the erase */

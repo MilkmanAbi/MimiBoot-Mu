@@ -11,3 +11,7 @@ led = "PA15"
 led_active_high = true
 button = "PC26"
 status = "built"
+
+# the microSD slot, for CARD_UPDATE
+[sd_card]
+pins = "PC17 PC16 PC18 PC19"          # SCK MOSI MISO CS

@@ -22,10 +22,11 @@ kernel/         the boot decision: policy, image checks, formats, stage 0, mailb
 kernel/micro/   the micro kernel (megaAVR today): decide, check, start
 state/          what persists: boot log, config file, GRUB syntax, protected store
 console/        boot menu and shell
+fs/             FAT, read-only: files on a card
 proto/          wire protocols: uploads, SMP (mcumgr), STK500v1
 crypto/         SHA-2, Ed25519, ECDSA P-256, LMS, AES/X25519
 arch/           arm/cortex-m, avr, riscv: entry, starting images, faults, memory model
-drivers/        flash/  spi/  serial/  timer/  gpio/  usb/ - one file per hardware block
+drivers/        flash/  block/  spi/  serial/  timer/  gpio/  usb/ - one file per hardware block
 soc/            chip families that need more than drivers (STM32, nRF, SAM D, RP2040/RP2350)
 boards/         board modules: data (board.toml), or code too (qemu/riscv-virt)
 include/sly/        the kernel's own interfaces (platform.h: the device classes)
@@ -44,6 +45,7 @@ device classes defined in [include/sly/platform.h](include/sly/platform.h):
 |---|---|---|
 | `trust` | keys and the signature policy (build-time constants) | |
 | `flash` | an erasable, programmable store; operations take the device, so one driver serves several chips, and a map joins several into one | STM32 flash, nRF NVMC, SAM D NVMCTRL, CFI parallel NOR, SPI NOR |
+| `card` | a block device with updates on it (optional) | SD card over SPI |
 | `console` | a byte stream for the menu, shell and uploads | STM32 USART, 16550, SAM D USB CDC |
 | `wdt` | the watchdog | IWDG, nRF WDT |
 | `sys` | time, resets, power, randomness, the menu key | |
@@ -71,7 +73,8 @@ split costs no bytes.
 | RISC-V (QEMU virt) | boots in place from flash bank 0 with its slots on bank 1, boot log and uploads through the CFI driver, trial rollback, all in QEMU; built by `mu` from the board's own recipe |
 
 Slots can live on an external SPI flash, so a small chip gets A/B updates and a
-recovery image: [docs/EXTERNAL-FLASH.md](docs/EXTERNAL-FLASH.md).
+recovery image: [docs/EXTERNAL-FLASH.md](docs/EXTERNAL-FLASH.md). Updates can come
+from a file on an SD card: [docs/SD-CARD.md](docs/SD-CARD.md).
 
 [BUGS.md](BUGS.md) lists every bug found so far, in MimiBoot-Mu's code and since,
 with what it did and the test that keeps it fixed.

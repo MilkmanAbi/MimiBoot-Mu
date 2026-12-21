@@ -1,2 +1,2 @@
 # Drivers, one directory per device class
-subdir-y += flash spi serial timer gpio usb
+subdir-y += flash block spi serial timer gpio usb

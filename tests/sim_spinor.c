@@ -24,9 +24,6 @@ static struct {
     bool present, asleep, wel, rsten, wp;       /* wp: status register locked by the WP# pin */
     uint8_t sr, id[3];                          /* sr: protection bits, quad enable */
     int busy;                                   /* status reads until the running erase / write is done */
-    bool cs, sck;
-    uint8_t in, out;
-    int nbits, outbits;
     uint8_t cmd[4];
     uint32_t n, addr;                           /* bytes in this transaction */
     uint8_t page[256];
@@ -37,20 +34,22 @@ static struct {
 static int erases4, erases64, programs, ignored, sr_writes;
 static uint32_t held_high;                      /* extra pins driven high */
 
-static void chip_byte(void) {                   /* a whole byte came in */
-    uint8_t b = c.in;
+static uint8_t dev_out;                         /* what the chip sends next */
+static bool dev_there(void) { return c.present; }
+static void dev_select(void) { c.n = 0; memset(c.cmd, 0, 4); memset(c.touched, 0, sizeof c.touched); }
+static void dev_byte(uint8_t b) {                /* a whole byte came in */
     uint32_t i = c.n++;
     if (i < 4) c.cmd[i] = b;
     if (i == 3) c.addr = ((uint32_t)c.cmd[1] << 16 | (uint32_t)c.cmd[2] << 8 | c.cmd[3]) % SIZE;
     uint8_t op = c.cmd[0];
-    c.out = 0xFF;
+    dev_out = 0xFF;
     if (!c.present) return;
     if (c.asleep && op != 0xAB) return;
     if (c.busy && op != 0x05) { if (i == 0 && op != 0x9F && op != 0xAB) ignored++; return; }
-    if (op == 0x05) { c.out = (uint8_t)(c.sr | (c.busy ? 1 : 0) | (c.wel ? 2 : 0)); if (c.busy && i > 0) c.busy--; }
-    else if (op == 0x9F) c.out = i < 3 ? c.id[i] : 0;
+    if (op == 0x05) { dev_out = (uint8_t)(c.sr | (c.busy ? 1 : 0) | (c.wel ? 2 : 0)); if (c.busy && i > 0) c.busy--; }
+    else if (op == 0x9F) dev_out = i < 3 ? c.id[i] : 0;
     else if (op == 0x03 && i >= 3) {
-        c.out = mem[(c.addr + i - 3) % SIZE];
+        dev_out = mem[(c.addr + i - 3) % SIZE];
         if (c.vanish_after && !--c.vanish_after) c.present = false;
     } else if (op == 0x02 && i >= 4) {
         c.page[(c.addr + i - 4) % 256] = b;
@@ -58,9 +57,9 @@ static void chip_byte(void) {                   /* a whole byte came in */
     }
 }
 
-static void chip_end(void) {                    /* chip select went high: commands take effect */
+static void dev_end(bool whole) {                /* chip select went high: commands take effect */
     uint8_t op = c.cmd[0];
-    if (!c.present || !c.n || c.nbits) return;
+    if (!c.present || !c.n || !whole) return;
     if (op == 0xAB) { c.asleep = false; return; }
     if (c.asleep || c.busy) return;
     bool rst = c.rsten;
@@ -93,129 +92,9 @@ static void chip_end(void) {                    /* chip select went high: comman
     }
 }
 
-/* ---- the wires ----------------------------------------------------------------- */
-#define N 8
-static bool level[N][32], output[N][32], pullup[N][32];
-#define PIN(w) level[SLY_EXT_##w##_PORT][SLY_EXT_##w##_PIN]
-#define DRV(w) output[SLY_EXT_##w##_PORT][SLY_EXT_##w##_PIN]
-
-static bool miso(void) {
-    if (DRV(MISO)) return PIN(MISO);
-    if (c.cs && c.present) return (c.out >> 7) & 1;
-    return pullup[SLY_EXT_MISO_PORT][SLY_EXT_MISO_PIN];         /* nobody drives it */
-}
-
-static void wires(void) {                       /* something may have changed */
-    bool cs = DRV(CS) && !PIN(CS), sck = DRV(SCK) && PIN(SCK);
-    if (cs && !c.cs) { c.n = 0; c.nbits = c.outbits = 0; c.in = 0; c.out = 0xFF; memset(c.cmd, 0, 4); memset(c.touched, 0, sizeof c.touched); c.sck = sck; }
-    if (!cs && c.cs) { c.cs = false; chip_end(); return; }
-    c.cs = cs;
-    if (!cs || sck == c.sck) { c.sck = sck; return; }
-    c.sck = sck;
-    if (sck) {                                  /* rising: the chip samples */
-        c.in = (uint8_t)(c.in << 1 | (DRV(MOSI) && PIN(MOSI)));
-        c.nbits++;
-    } else if (c.nbits == 8) {                  /* falling: it puts the next bit out */
-        c.nbits = 0;
-        chip_byte();
-    } else {
-        c.out = (uint8_t)(c.out << 1);
-    }
-}
-
-/* ---- the GPIO blocks ------------------------------------------------------------- */
-static int violations;
-static void violate(const char* w, uint32_t a) { violations++; fprintf(stderr, "  model: %s (0x%08x)\n", w, (unsigned)a); }
-static void set_bits(int port, uint32_t v, bool high) { for (int i = 0; i < 32; i++) if (v >> i & 1) level[port][i] = high; }
-
-#if defined(SLY_VENDOR_NRF)
-#define NAME "nRF"
-void sim_wr(uint32_t a, uint32_t v, unsigned bits) {
-    uint32_t off = a - 0x50000000u, port = off / 0x300, r = off % 0x300;
-    if (off >= 0x600) { off -= 0x500; port = off / 0x300; }
-    port = (a - 0x50000500u) / 0x300u;
-    r = a - 0x50000000u - port * 0x300u;
-    if (bits != 32 || port > 1) { violate("write", a); return; }
-    if (r == 0x508) set_bits((int)port, v, true);
-    else if (r == 0x50C) set_bits((int)port, v, false);
-    else if (r >= 0x700 && r < 0x780) {
-        int pin = (int)(r - 0x700) / 4;
-        output[port][pin] = v & 1;
-        pullup[port][pin] = ((v >> 2) & 3) == 3 && !(v & 2);
-    } else violate("write", a);
-    wires();
-}
-uint32_t sim_rd(uint32_t a, unsigned bits) {
-    uint32_t port = (a - 0x50000500u) / 0x300u, r = a - 0x50000000u - port * 0x300u;
-    if (bits != 32 || port > 1 || r != 0x510) { violate("read", a); return 0; }
-    uint32_t v = 0;
-    for (int i = 0; i < 32; i++) v |= (uint32_t)level[port][i] << i;
-    if (port == SLY_EXT_MISO_PORT) v = (v & ~(1u << SLY_EXT_MISO_PIN)) | (uint32_t)miso() << SLY_EXT_MISO_PIN;
-    return v;
-}
-#elif defined(SLY_VENDOR_SAMD)
-#define NAME "SAM D"
-#define PORTS (SLY_SAMD_SERIES == 21 ? 0x41004400u : 0x41008000u)
-void sim_wr(uint32_t a, uint32_t v, unsigned bits) {
-    uint32_t port = (a - PORTS) / 0x80, r = (a - PORTS) % 0x80;
-    if (a < PORTS || port > 3) { violate("write", a); return; }
-    if (r == 0x04) { for (int i = 0; i < 32; i++) if (v >> i & 1) output[port][i] = false; }
-    else if (r == 0x08) { for (int i = 0; i < 32; i++) if (v >> i & 1) output[port][i] = true; }
-    else if (r == 0x14) set_bits((int)port, v, false);
-    else if (r == 0x18) set_bits((int)port, v, true);
-    else if (r >= 0x40 && r < 0x60 && bits == 8) pullup[port][r - 0x40] = (v & 6) == 6 && level[port][r - 0x40];
-    else violate("write", a);
-    wires();
-}
-uint32_t sim_rd(uint32_t a, unsigned bits) {
-    uint32_t port = (a - PORTS) / 0x80, r = (a - PORTS) % 0x80, v = 0;
-    if (bits != 32 || r != 0x20 || port > 3) { violate("read", a); return 0; }
-    for (int i = 0; i < 32; i++) v |= (uint32_t)level[port][i] << i;
-    if (port == SLY_EXT_MISO_PORT) v = (v & ~(1u << SLY_EXT_MISO_PIN)) | (uint32_t)miso() << SLY_EXT_MISO_PIN;
-    return v;
-}
-#else
-#define NAME (SLY_GPIO_KIND == SLY_GPIO_F1 ? "STM32F1" : "STM32")
-#include "soc/st/stm32/stm32.h"
-static uint32_t regs[N][16], rcc;
-void sim_wr(uint32_t a, uint32_t v, unsigned bits) {
-    if (bits != 32) violate("narrow write", a);
-    if (a == SLY_RCC_BASE + SLY_GPIO_RCC_OFF) { rcc = v; return; }
-    uint32_t port = (a - SLY_GPIO_BASE) / SLY_GPIO_STRIDE, r = (a - SLY_GPIO_BASE) % SLY_GPIO_STRIDE;
-    if (a < SLY_GPIO_BASE || port >= N || r > 0x24) { violate("write", a); return; }
-    if (!(rcc >> (SLY_GPIO_RCC_BIT0 + port) & 1)) { violate("port written without its clock", a); return; }
-#if SLY_GPIO_KIND == SLY_GPIO_F1
-    if (r == 0x10) { set_bits((int)port, v & 0xFFFF, true); set_bits((int)port, v >> 16, false); }
-    else if (r <= 4) {
-        regs[port][r / 4] = v;
-        for (int i = 0; i < 8; i++) {
-            int pin = i + (r ? 8 : 0);
-            uint32_t nib = v >> (4 * i) & 0xF;
-            output[port][pin] = nib & 3;
-            if ((nib & 3) && (nib & 0xC)) violate("not a plain push-pull output", a);
-        }
-    } else violate("write", a);
-    for (int i = 0; i < 16; i++) pullup[port][i] = (regs[port][i / 8] >> (4 * (i % 8)) & 0xF) == 8 && level[port][i];
-#else
-    if (r == 0x18) { set_bits((int)port, v & 0xFFFF, true); set_bits((int)port, v >> 16, false); }
-    else if (r == 0x00 || r == 0x0C) {
-        regs[port][r / 4] = v;
-        for (int i = 0; i < 16; i++) { output[port][i] = (regs[port][0] >> (2 * i) & 3) == 1; pullup[port][i] = (regs[port][3] >> (2 * i) & 3) == 1; }
-    } else violate("write", a);
-#endif
-    wires();
-}
-uint32_t sim_rd(uint32_t a, unsigned bits) {
-    (void)bits;
-    if (a == SLY_RCC_BASE + SLY_GPIO_RCC_OFF) return rcc;
-    uint32_t port = (a - SLY_GPIO_BASE) / SLY_GPIO_STRIDE, r = (a - SLY_GPIO_BASE) % SLY_GPIO_STRIDE, v = 0;
-    if (a < SLY_GPIO_BASE || port >= N || r > 0x24) { violate("read", a); return 0; }
-    if (r != (SLY_GPIO_KIND == SLY_GPIO_F1 ? 0x08 : 0x10)) return regs[port][r / 4];
-    for (int i = 0; i < 16; i++) v |= (uint32_t)level[port][i] << i;
-    if (port == SLY_EXT_MISO_PORT) v = (v & ~(1u << SLY_EXT_MISO_PIN)) | (uint32_t)miso() << SLY_EXT_MISO_PIN;
-    return v;
-}
-#endif
+#define SIM_PORT(w) SLY_EXT_##w##_PORT
+#define SIM_PIN(w)  SLY_EXT_##w##_PIN
+#include "tests/sim_gpio.h"
 
 /* ------------------------------------------------------------------------------------- */
 static int checks, fails;
@@ -284,7 +163,7 @@ int main(void) {
     bool held = true, loose = true;
     for (unsigned i = 0; i < sizeof high / 2; i++) held &= output[high[i][0]][high[i][1]] && level[high[i][0]][high[i][1]];
     CHECK(held, "WP# and HOLD# held high");
-    sly_gpio_spi_release();
+    sly_gpio_spi.close();
     for (int p = 0; p < N; p++) for (int i = 0; i < 32; i++) loose &= !output[p][i];
     CHECK(loose, "every pin released");
     CHECK(rd(0x10000, 16) == SLY_OK && !memcmp(back, mem + 0x10000, 16), "and taken again when needed");

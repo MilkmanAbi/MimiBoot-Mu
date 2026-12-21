@@ -710,6 +710,27 @@ def _build_ext(job) -> tuple[str, bool]:
         return f"  {name:20} ext-flash FAILED: {str(e).splitlines()[-1] if str(e) else traceback.format_exc()}", True
 
 
+def _build_card(job) -> tuple[str, bool]:
+    """a board with an SD card for updates; shared: on the external flash's wires, with a chip select of its own"""
+    from mu import build as mubuild
+    name, pins, shared, out = job
+    cfg = Config(Db(), name)
+    for k, v in ([("RUN_SLOT", True), ("EXT_FLASH", True), ("EXT_FLASH_SIZE", "4M"), ("EXT_FLASH_PINS", EXT[name])] if shared else []) + \
+            [("CARD_UPDATE", True), *([("CARD_PINS", pins)] if pins else [])]:
+        cfg.set(k, v)
+    what = "card+ext" if shared else "card"
+    try:
+        info = mubuild.build(cfg, Path(out) / f"{name}-{what}", log=lambda *a: None)
+        return f"  {name:20} {what:9} {info['flash_used']:6} / {info['flash_region']} bytes", False
+    except Exception as e:      # noqa: BLE001
+        return f"  {name:20} {what:9} FAILED: {str(e).splitlines()[-1] if str(e) else traceback.format_exc()}", True
+
+
+CARD = [("wio-terminal", "", False), ("nrf52dk", "P0.03 P0.04 P0.28 P0.29", False), ("feather-m0", "PB11 PB10 PA12 PA20", False),
+        ("nucleo-f303re", "PB3 PB5 PB4 PA4", False), ("nucleo-f411re", "PB3 PB5 PB4 PB6", True), ("nucleo-g0b1re", "PB3 PB5 PB4 PB1", True),
+        ("nucleo-l476rg", "PB3 PB5 PB4 PB6", False), ("nucleo-f746zg", "PA5 PB5 PA6 PD15", True)]
+
+
 def build_ext() -> int:
     out = tempfile.mkdtemp(prefix="mu-ext-")
     failed = 0
@@ -717,9 +738,13 @@ def build_ext() -> int:
         print(line, flush=True)
         failed += bad
     shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out, exist_ok=True)
+    for line, bad in _each_board(_build_card, [(*c, out) for c in CARD]):
+        print(line, flush=True)
+        failed += bad
     # pins that are taken are refused, with the reason
     for name, pins, why in (("nucleo-f103rb", "PA5 PB15 PB14 PB12", "led"), ("nucleo-f103rb", "PB13 PB15 PB4 PB12", "NJTRST"),
-                            ("nucleo-f411re", "PA2 PB5 PB4 PA4", "TX"), ("nucleo-f411re", "PB3 PB5 PB4", "SCK, MOSI"),
+                            ("nucleo-f411re", "PA2 PB5 PB4 PA4", "TX"), ("nucleo-f411re", "PB3 PB5 PB4", "which pins"),
                             ("nucleo-f411re", "PB3 PB5 PB3 PA4", "twice"), ("nucleo-g0b1re", "PA14 PB5 PB4 PB0", "SWCLK")):
         cfg = Config(Db(), name)
         for k, v in (("RUN_SLOT", True), ("EXT_FLASH", True), ("EXT_FLASH_SIZE", "4M"), ("EXT_FLASH_PINS", pins)):
@@ -728,7 +753,7 @@ def build_ext() -> int:
         if why not in said:
             print(f"  {name}: EXT_FLASH_PINS {pins}: not refused ({said or 'no error'})")
             failed += 1
-    print(f"build-ext: {len(EXT)} boards, taken pins refused, {failed} failed")
+    print(f"build-ext: {len(EXT) + len(CARD)} builds, taken pins refused, {failed} failed")
     return failed
 
 

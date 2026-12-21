@@ -31,6 +31,10 @@ jobs:
         run: python tests/test_sim_flash.py
       - name: host tools
         run: python tests/test_tools.py
+      - name: updates from an SD card, on file systems made with mkfs.fat and mtools
+        run: |
+          sudo apt-get update && sudo apt-get install -y dosfstools mtools
+          python tests/test_card.py
 
   fuzz:
     name: fuzzing the input parsers (libFuzzer, ASan, UBSan)
@@ -75,7 +79,7 @@ jobs:
         run: python tests/test_muconfigurator.py --build-all
       - name: the same boards with two stages and with SMP (where they fit)
         run: python tests/test_muconfigurator.py --build-variants
-      - name: every chip family with its slots on an SPI flash, and an app with the client library
+      - name: every chip family with an SPI flash (and an app with the client library), with an SD card, with both
         run: python tests/test_muconfigurator.py --build-ext
 
   qemu:

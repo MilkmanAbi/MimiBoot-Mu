@@ -422,6 +422,42 @@ The largest SMP message the board takes (told to clients as buf_size). Bigger up
 
 C macro: `CONFIG_SMP_BUF`
 
+### `CARD_UPDATE`: Updates from an SD card
+
+default **off**. (full core; builds: STM32/nRF/SAMD)
+
+Install an image from a file on an SD card: copy it to a card formatted as FAT32 (or FAT16), plug it in, reset. The file is what mbtool pack makes (or imgtool, with IMG_MCUBOOT). It is checked completely before the update slot is touched, then copied there and booted like any other update, with a trial and rollback if AB_TRIAL is on.
+
+The card is on four GPIO pins, SPI mode; nothing is ever written to it. exFAT, which cards over 32 GB come with, can't be read.
+
+Whoever can reach the card slot can install an image: use REQUIRE_SIGNATURE where that matters. About 5 KB.
+
+C macro: `CONFIG_CARD_UPDATE`
+
+### `CARD_AUTO`: Install a newer one by itself at power-up
+
+default **on**; needs `CARD_UPDATE`. (full core)
+
+At every reset, look for a card, and install the image on it if its version is higher than what is installed (or nothing is). One that was tried and rolled back isn't tried again. Without a card this takes some 10 ms, with one a few hundred.
+
+Off: only when asked, with "install from card" in the menu or the console's 'card install'.
+
+C macro: `CONFIG_CARD_AUTO`
+
+### `CARD_FILE`: File name
+
+default **update.mimg**; needs `CARD_UPDATE`. (full core)
+
+In the card's top folder. Capitals don't matter.
+
+### `CARD_PINS`: The card's pins: SCK MOSI MISO CS (empty: the board's)
+
+default ****; needs `CARD_UPDATE`. (full core)
+
+Four pins in this order: CLK, CMD (DI), DAT0 (DO) and DAT3 (CS) of the card. "PB13 PB15 PB14 PB12", or "P0.19 P0.20 P0.21 P0.17" on Nordic chips. The external flash (EXT_FLASH) may share the first three.
+
+Boards with a card slot on SPI already know (see `mu show`).
+
 ### `CONSOLE_USB`: Console over native USB (CDC serial port) instead of the UART
 
 default **off**; needs `CONSOLE`. (full core; builds: STM32/nRF/SAMD)

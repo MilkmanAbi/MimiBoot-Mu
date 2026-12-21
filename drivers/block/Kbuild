@@ -1,0 +1,2 @@
+# Block devices
+boot-$(CONFIG_CARD_UPDATE) += sd-spi.c

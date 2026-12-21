@@ -7,7 +7,8 @@ UndefinedBehaviorSanitizer (Linux / WSL, clang).
 Targets: smp (mcumgr frames, CBOR, uploads), recv (console uploads), config (the
 boot config parser and the decision over it), flash (whatever is in the log,
 config, slot headers, MCUboot TLVs and the protected store, then a boot decision),
-run (the same with a run slot: what is copied there and started).
+run (the same with a run slot: what is copied there and started), card (an SD card's
+sectors: partition table, FAT, directories, the image).
 A crash leaves its input in tests/fuzz/crashes/ and the run fails.
 """
 import os
@@ -23,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from mu import kbuild  # noqa: E402
 KERNEL = kbuild.sources("boot", {"KERNEL_FULL"})     # the kernel alone, for the host
-TARGETS = ["smp", "recv", "config", "flash", "run"]
+TARGETS = ["smp", "recv", "config", "flash", "run", "card"]
 FEATURES = ["-DCONFIG_SMP=1", "-DCONFIG_ENCRYPTED_IMAGES=1", "-DCONFIG_REVOKE=1", "-DCONFIG_ECDSA=1", "-DCONFIG_IMG_MCUBOOT=1", "-DCONFIG_IMG_RAW=1", "-DCONFIG_LMS=1"]
 
 
@@ -45,6 +46,8 @@ def seeds(target, d):
     elif target == "config":
         (d / "basic").write_bytes(b"default os\ntimeout 3\nentry os\n title A/B\n slot ab\n args quiet=1\n"
                                   b"entry rescue\n slot g\n arch arm\n")
+    elif target == "card":
+        card_seeds(d)
     elif target in ("flash", "run"):
         hdr = c_arrays(ROOT / "tests/gen_signed.h")["signed_good_hdr"]
         if target == "run":
@@ -61,6 +64,40 @@ def seeds(target, d):
         (d / "empty").write_bytes(b"\x00" * 300)
 
 
+def card_seeds(d):
+    """small FAT16 and FAT32 volumes as the fuzz target reads them: 2 bytes of flags, then a table of 32 sector numbers
+    and the 32 sectors (every other sector is zeros)"""
+    import struct
+    hdr = c_arrays(ROOT / "tests/gen_signed.h")["signed_good_hdr"]
+    for name, fat32 in (("fat16", False), ("fat32", True)):
+        clusters = 70000 if fat32 else 5000
+        fat = clusters * (4 if fat32 else 2) // 512 + 2
+        root = 0 if fat32 else 512
+        bs = bytearray(512)
+        struct.pack_into("<3s8sHBHBHHBHHHII", bs, 0, b"\xeb\x3c\x90", b"MSDOS5.0", 512, 1, 1, 1, root, 0, 0xF8, 0 if fat32 else fat, 1, 1, 0,
+                         1 + fat + root // 16 + clusters)
+        if fat32:
+            struct.pack_into("<IHHI", bs, 36, fat, 0, 0, 2)
+        bs[510:] = b"\x55\xaa"
+        data = 1 + fat + root // 16
+        first = 3
+        entry = lambda c: struct.pack("<I", c) if fat32 else struct.pack("<H", c)   # noqa: E731
+        end = 0x0FFFFFFF if fat32 else 0xFFFF
+        table = (entry(0) * 2 + entry(end) + b"".join(entry(c + 1) for c in range(first, first + 23)) + entry(end)).ljust(512, b"\0")
+        lfn, short = "update.mimg", b"UPDATE~1MIM"
+        s = 0
+        for b in short:
+            s = ((s >> 1 | s << 7) + b) & 0xFF
+        u = (lfn + "\0").encode("utf-16le").ljust(26, b"\xff")
+        e = bytes([0x41]) + u[:10] + bytes([0x0F, 0, s]) + u[10:22] + b"\0\0" + u[22:26]
+        e += short + bytes([0x20]) + bytes(8) + struct.pack("<HIHI", 0, 0, first, 24 * 512)
+        dirsec = 1 + fat + (0 if not fat32 else 0)
+        sectors = [(0, bytes(bs)), (1, table), (dirsec, e.ljust(512, b"\0"))]
+        sectors += [(data + 1 + i, (hdr if i == 0 else b"").ljust(512, b"\xff")) for i in range(24)]
+        sectors = (sectors + [(0xFFFFFFFF, bytes(512))] * 32)[:32]
+        (d / name).write_bytes(b"\0\0" + b"".join(struct.pack("<I", n) for n, _ in sectors) + b"".join(x for _, x in sectors))
+
+
 def main():
     secs = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 60
     targets = [t for t in sys.argv[1:] if t in TARGETS] or TARGETS
@@ -72,7 +109,9 @@ def main():
         """-> (is it clean, what to print)"""
         exe = work / f"fuzz_{t}"
         src = list(KERNEL) + ["drivers/flash/flash-map.c", "tests/sim_port.c", f"tests/fuzz/fuzz_{'flash' if t == 'run' else t}.c"]
-        features = [*(f for f in FEATURES if "IMG_" not in f), "-DCONFIG_RUN_SLOT=1"] if t == "run" else FEATURES
+        if t == "card":
+            src += ["kernel/card.c", "fs/fat.c"]
+        features = [*FEATURES, "-DCONFIG_CARD_UPDATE=1"] if t == "card" else [*(f for f in FEATURES if "IMG_" not in f), "-DCONFIG_RUN_SLOT=1"] if t == "run" else FEATURES
         r = subprocess.run([cc, "-g", "-O1", "-std=c11", "-fsanitize=fuzzer,address,undefined",
                             "-fno-sanitize-recover=undefined", "-D_GNU_SOURCE", *features, "-I.", "-Iinclude",
                             *src, "-o", str(exe)], cwd=ROOT, capture_output=True, text=True)

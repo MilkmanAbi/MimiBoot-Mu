@@ -327,18 +327,6 @@ static void image_list(const sly_platform_t* p, const sly_bcl_t* log) {
     put_uint(0);
 }
 
-// The A/B slot an update goes to: the one that isn't active
-static int update_slot(const sly_platform_t* p, const sly_bcl_t* log) {
-    int ab[2] = { -1, -1 }, n = 0;
-    for (int i = 0; i < p->layout->n_slots && n < 2; i++)
-        if (sly_slot_role(p, i) == SLY_ROLE_AB) ab[n++] = i;
-    if (n < 2) return ab[0];
-    // not over a good image when the other one isn't (whatever "active" says)
-    bool g0 = log->cur.slot[ab[0]].state == SLY_ST_GOOD, g1 = log->cur.slot[ab[1]].state == SLY_ST_GOOD;
-    if (g0 != g1) return g0 ? ab[1] : ab[0];
-    return log->cur.active == ab[0] ? ab[1] : ab[0];
-}
-
 // A slot an upload or an erase may write. In range first: nothing below indexes
 // the log with a slot number a client sent before this says it exists.
 static bool slot_ok_for_writes(const sly_platform_t* p, int slot) {
@@ -522,7 +510,7 @@ static int image_upload(const sly_platform_t* p, sly_bcl_t* log, const req_t* q,
     if (q->off == 0) {                                  // (re)start
         if (!q->has_len) return IE_INVALID_LENGTH;
         memset(&up, 0, sizeof(up));
-        up.slot = q->has_image && q->image ? (int)q->image - 1 : update_slot(p, log);
+        up.slot = q->has_image && q->image ? (int)q->image - 1 : sly_update_slot(p, log);
         // never over the running, confirmed image while an update has somewhere else to go
         // (with a single slot it has nowhere else: that layout replaces the image in place)
         if (!slot_ok_for_writes(p, up.slot) || (active_good(log, up.slot) && ab_slots(p) > 1)) {
@@ -607,7 +595,7 @@ static int image_state(const sly_platform_t* p, sly_bcl_t* log, const req_t* q, 
 
 static int image_erase(const sly_platform_t* p, const sly_bcl_t* log, const req_t* q, int* mgmt) {
     *mgmt = E_INVAL;
-    int slot = q->has_slot ? (int)q->slot : update_slot(p, log);
+    int slot = q->has_slot ? (int)q->slot : sly_update_slot(p, log);
     if (!slot_ok_for_writes(p, slot) || active_good(log, slot)) { *mgmt = E_ACCESS; return IE_INVALID_SLOT; }
     if (sly_slot_erase(p, slot, p->layout->slot[slot].size - SLY_IMG_PAYLOAD_OFF) != SLY_OK) { *mgmt = E_UNKNOWN; return IE_FLASH_ERASE; }
     if (up.on && up.slot == slot) up.on = false;

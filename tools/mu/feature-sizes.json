@@ -1,7 +1,7 @@
 {
  "mcu": {
   "board": "nucleo-f411re",
-  "base": 36808,
+  "base": 36812,
   "options": {
    "RUN_SLOT": {
     "value": true,
@@ -177,31 +177,31 @@
  },
  "boards": {
   "arduino-zero": {
-   "flash": 37348,
+   "flash": 37352,
    "region": 49152,
    "ram": 11404,
    "ram_region": 12288
   },
   "blackpill-f401cc": {
-   "flash": 29092,
+   "flash": 29096,
    "region": 32768,
    "ram": 8332,
    "ram_region": 9216
   },
   "blackpill-f411ce": {
-   "flash": 36792,
+   "flash": 36796,
    "region": 49152,
    "ram": 11404,
    "ram_region": 12288
   },
   "bluepill": {
-   "flash": 12904,
+   "flash": 12908,
    "region": 24576,
    "ram": 10372,
    "ram_region": 11264
   },
   "bluepill-128k": {
-   "flash": 28524,
+   "flash": 28528,
    "region": 32768,
    "ram": 8332,
    "ram_region": 9216
@@ -211,19 +211,19 @@
    "region": 2048
   },
   "feather-m0": {
-   "flash": 37348,
+   "flash": 37352,
    "region": 49152,
    "ram": 11404,
    "ram_region": 12288
   },
   "feather-m4": {
-   "flash": 36316,
+   "flash": 36320,
    "region": 49152,
    "ram": 11400,
    "ram_region": 12288
   },
   "feather-nrf52840": {
-   "flash": 36196,
+   "flash": 36200,
    "region": 49152,
    "ram": 11408,
    "ram_region": 12288
@@ -233,13 +233,13 @@
    "region": 2048
   },
   "microbit": {
-   "flash": 37220,
+   "flash": 37224,
    "region": 49152,
    "ram": 11408,
    "ram_region": 12288
   },
   "microbit-v2": {
-   "flash": 36152,
+   "flash": 36156,
    "region": 49152,
    "ram": 11408,
    "ram_region": 12288
@@ -249,151 +249,151 @@
    "region": 2048
   },
   "mkrzero": {
-   "flash": 37344,
+   "flash": 37348,
    "region": 49152,
    "ram": 11404,
    "ram_region": 12288
   },
   "nano33ble": {
-   "flash": 36152,
+   "flash": 36156,
    "region": 49152,
    "ram": 11408,
    "ram_region": 12288
   },
   "netduino2": {
-   "flash": 36476,
+   "flash": 36480,
    "region": 49152,
    "ram": 11404,
    "ram_region": 12288
   },
   "netduinoplus2": {
-   "flash": 36616,
+   "flash": 36620,
    "region": 49152,
    "ram": 11404,
    "ram_region": 12288
   },
   "nrf52833dk": {
-   "flash": 36184,
+   "flash": 36188,
    "region": 49152,
    "ram": 11408,
    "ram_region": 12288
   },
   "nrf52833dk-nrf52820": {
-   "flash": 36264,
+   "flash": 36268,
    "region": 49152,
    "ram": 11412,
    "ram_region": 12288
   },
   "nrf52840dk": {
-   "flash": 36184,
+   "flash": 36188,
    "region": 49152,
    "ram": 11408,
    "ram_region": 12288
   },
   "nrf52840dk-nrf52811": {
-   "flash": 28560,
+   "flash": 28564,
    "region": 32768,
    "ram": 8340,
    "ram_region": 9216
   },
   "nrf52dk": {
-   "flash": 36180,
+   "flash": 36184,
    "region": 49152,
    "ram": 11408,
    "ram_region": 12288
   },
   "nrf52dk-nrf52810": {
-   "flash": 28560,
+   "flash": 28564,
    "region": 32768,
    "ram": 8340,
    "ram_region": 9216
   },
   "nucleo-f030r8": {
-   "flash": 12664,
+   "flash": 12668,
    "region": 24576,
    "ram": 7100,
    "ram_region": 7168
   },
   "nucleo-f072rb": {
-   "flash": 29648,
+   "flash": 29652,
    "region": 32768,
    "ram": 8332,
    "ram_region": 9216
   },
   "nucleo-f103rb": {
-   "flash": 28556,
+   "flash": 28560,
    "region": 32768,
    "ram": 8332,
    "ram_region": 9216
   },
   "nucleo-f303re": {
-   "flash": 36484,
+   "flash": 36488,
    "region": 65536,
    "ram": 11404,
    "ram_region": 12288
   },
   "nucleo-f401re": {
-   "flash": 36808,
+   "flash": 36812,
    "region": 49152,
    "ram": 11404,
    "ram_region": 12288
   },
   "nucleo-f411re": {
-   "flash": 36808,
+   "flash": 36812,
    "region": 49152,
    "ram": 11404,
    "ram_region": 12288
   },
   "nucleo-f446re": {
-   "flash": 36808,
+   "flash": 36812,
    "region": 49152,
    "ram": 11404,
    "ram_region": 12288
   },
   "nucleo-f746zg": {
-   "flash": 36840,
+   "flash": 36844,
    "region": 65536,
    "ram": 11404,
    "ram_region": 12288
   },
   "nucleo-g031k8": {
-   "flash": 12704,
+   "flash": 12708,
    "region": 24576,
    "ram": 7108,
    "ram_region": 7168
   },
   "nucleo-g071rb": {
-   "flash": 29780,
+   "flash": 29784,
    "region": 32768,
    "ram": 8332,
    "ram_region": 9216
   },
   "nucleo-g0b1re": {
-   "flash": 37508,
+   "flash": 37512,
    "region": 49152,
    "ram": 11404,
    "ram_region": 12288
   },
   "nucleo-g431rb": {
-   "flash": 28924,
+   "flash": 28928,
    "region": 32768,
    "ram": 8332,
    "ram_region": 9216
   },
   "nucleo-g474re": {
-   "flash": 36644,
+   "flash": 36648,
    "region": 49152,
    "ram": 11404,
    "ram_region": 12288
   },
   "nucleo-l432kc": {
-   "flash": 36644,
+   "flash": 36648,
    "region": 49152,
    "ram": 11404,
    "ram_region": 12288
   },
   "nucleo-l476rg": {
-   "flash": 36756,
+   "flash": 36760,
    "region": 65536,
    "ram": 11404,
    "ram_region": 12288
@@ -407,7 +407,7 @@
    "region": 262144
   },
   "samd51j20a": {
-   "flash": 36240,
+   "flash": 36244,
    "region": 49152,
    "ram": 11400,
    "ram_region": 12288
@@ -417,31 +417,31 @@
    "region": 2048
   },
   "stm32f103rc-generic": {
-   "flash": 36096,
+   "flash": 36100,
    "region": 49152,
    "ram": 11396,
    "ram_region": 12288
   },
   "stm32f103re-generic": {
-   "flash": 36096,
+   "flash": 36100,
    "region": 65536,
    "ram": 11396,
    "ram_region": 12288
   },
   "stm32f4-discovery": {
-   "flash": 36828,
+   "flash": 36832,
    "region": 49152,
    "ram": 11404,
    "ram_region": 12288
   },
   "stm32vldiscovery": {
-   "flash": 25656,
+   "flash": 25660,
    "region": 32768,
    "ram": 7108,
    "ram_region": 7168
   },
   "trinket-m0": {
-   "flash": 37340,
+   "flash": 37344,
    "region": 49152,
    "ram": 11404,
    "ram_region": 12288
@@ -451,19 +451,19 @@
    "region": 2048
   },
   "wio-terminal": {
-   "flash": 36380,
+   "flash": 36384,
    "region": 49152,
    "ram": 11400,
    "ram_region": 12288
   },
   "xiao-nrf52840": {
-   "flash": 36144,
+   "flash": 36148,
    "region": 49152,
    "ram": 11408,
    "ram_region": 12288
   },
   "xiao-samd21": {
-   "flash": 37348,
+   "flash": 37352,
    "region": 49152,
    "ram": 11404,
    "ram_region": 12288
