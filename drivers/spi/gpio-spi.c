@@ -2,8 +2,8 @@
  * Slyvixen - SPI mode 0 on four GPIO pins
  *
  * No SPI controller: any pins do, nothing to set up per chip, and nothing an app
- * has to undo. About 60 KB/s on an 8 MHz part, more on faster ones. That is
- * enough here: while the image to boot is already in the run slot, only the slots'
+ * has to undo. About 25 cycles a bit: 40 KB/s on an 8 MHz part, 300 at 64 MHz. That
+ * is enough here: while the image to boot is already in the run slot, only the slots'
  * headers are read from the external flash.
  *
  * SLY_EXT_{SCK,MOSI,MISO,CS}_{PORT,PIN} come from the build, and SLY_EXT_HIGH, the

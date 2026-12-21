@@ -36,7 +36,7 @@ flash, for one more slot's worth of space.
 ## Setting it up
 
 ```
-./mu set RUN_SLOT=y EXT_FLASH=y EXT_FLASH_SIZE=8M "EXT_FLASH_PINS=PA5 PA7 PA6 PB6"
+./mu set RUN_SLOT=y EXT_FLASH=y EXT_FLASH_SIZE=8M "EXT_FLASH_PINS=PB13 PB15 PB14 PB12"
 ./mu layout
 ```
 
@@ -49,8 +49,11 @@ flash, for one more slot's worth of space.
 
 Any chip with the usual command set works (W25Q, MX25, GD25, P25Q ...): JEDEC id,
 4 KB and 64 KB erases, 256-byte pages. The bootloader speaks plain one-bit SPI on
-GPIO pins, without the MCU's SPI controller. That is slow (some 60 KB/s at
-8 MHz), but it only matters when an image is installed or copied.
+GPIO pins, without the MCU's SPI controller. That is slow, about 25 CPU cycles a
+bit: some 40 KB/s on an MCU at 8 MHz, 300 KB/s at 64 MHz (counted from the
+instructions, not measured). It matters when an image is installed or copied.
+Installing reads everything back twice, so for a 100 KB image at 8 MHz expect
+about 10 s on top of the upload, and copying it to the run slot 3 s or so.
 
 An app that updates itself links the client library as usual (`client.txt` in the
 build output lists the files). It brings the same driver along and drives the
@@ -74,3 +77,8 @@ failing in turn: in the host simulator. Copying and starting images: in QEMU, on
 an nRF51 with all slots in its own flash. The SPI flash driver: against a model
 of such a chip, down to the pins of each vendor's GPIO block. It builds for every
 chip family. **It has not run on a real board with a real flash chip yet.**
+
+Open: whether mcumgr clients wait long enough on a slow MCU. The first packet of
+an upload erases the slot and checks that it is blank, seconds for a big image at
+8 MHz, and `image erase` does the whole slot, which can be minutes. `mbtool` waits
+up to 3 minutes for that; for mcumgr, raise its timeout (`-t`).

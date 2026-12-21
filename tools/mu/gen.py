@@ -246,10 +246,13 @@ def ext_flash(cfg: Config) -> tuple[int, list[tuple[int, int]]]:
         for p, name in zip(at, pins):
             if p in jtag:
                 raise LayoutError(f"EXT_FLASH_PINS: {name} is the debug port's {jtag[p]}: take another pin")
-    used = {parse_pin(cfg.t.get(k)): k.upper() for k in ("tx", "rx") if cfg.t.get(k)}
+    used = {parse_pin(cfg.t.get(k)): f"the console's {k.upper()} pin" for k in ("tx", "rx") if cfg.t.get(k)}
+    for kind, opt in (("led", "BOARD_LED"), ("button", "BOARD_BUTTON")):
+        if cfg.t.board.get(kind) and cfg.effective(opt):
+            used[parse_pin(cfg.t.board[kind])] = f"the board's {kind} ({opt}=n leaves it alone)"
     for p, name in zip(at, pins):
         if p in used:
-            raise LayoutError(f"EXT_FLASH_PINS: {name} is the console's {used[p]} pin")
+            raise LayoutError(f"EXT_FLASH_PINS: {name} is {used[p]}")
     return n, at
 
 

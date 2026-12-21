@@ -56,6 +56,8 @@ jobs:
   build:
     name: configurator + every board compiles
     runs-on: ubuntu-24.04
+    env:
+      MU_TEST_JOBS: "4"        # a build per CPU
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

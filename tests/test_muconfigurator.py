@@ -677,9 +677,9 @@ def build_variants():
 
 # one board per chip family: its size and pins for an external flash ("": the board has one)
 EXT = {"xiao-nrf52840": "", "nrf52840dk": "", "nrf52dk": "P0.03 P0.04 P0.28 P0.29", "microbit": "P0.23 P0.21 P0.22 P0.16",
-       "feather-m0": "PA17 PA18 PA16 PA20", "feather-m4": "PA17 PB23 PB22 PA14 PA15", "nucleo-f072rb": "PA5 PA7 PA6 PA4",
-       "nucleo-f103rb": "PA5 PA7 PA6 PB6 PB7 PB8", "nucleo-f303re": "PB3 PB5 PB4 PA4", "nucleo-f411re": "PB3 PB5 PB4 PA4",
-       "nucleo-f746zg": "PA5 PB5 PA6 PD14", "nucleo-g0b1re": "PB3 PB5 PB4 PB0", "nucleo-g431rb": "PA5 PA7 PA6 PB6",
+       "feather-m0": "PB11 PB10 PA12 PA20", "feather-m4": "PA17 PB23 PB22 PA14 PA15", "nucleo-f072rb": "PB13 PB15 PB14 PB12",
+       "nucleo-f103rb": "PB13 PB15 PB14 PB12 PB8 PB9", "nucleo-f303re": "PB3 PB5 PB4 PA4", "nucleo-f411re": "PB3 PB5 PB4 PA4",
+       "nucleo-f746zg": "PA5 PB5 PA6 PD14", "nucleo-g0b1re": "PB3 PB5 PB4 PB0", "nucleo-g431rb": "PB13 PB15 PB14 PB12",
        "nucleo-l476rg": "PB3 PB5 PB4 PA4"}
 
 
@@ -717,7 +717,18 @@ def build_ext() -> int:
         print(line, flush=True)
         failed += bad
     shutil.rmtree(out, ignore_errors=True)
-    print(f"build-ext: {len(EXT) - failed} built, {failed} failed")
+    # pins that are taken are refused, with the reason
+    for name, pins, why in (("nucleo-f103rb", "PA5 PB15 PB14 PB12", "led"), ("nucleo-f103rb", "PB13 PB15 PB4 PB12", "NJTRST"),
+                            ("nucleo-f411re", "PA2 PB5 PB4 PA4", "TX"), ("nucleo-f411re", "PB3 PB5 PB4", "SCK, MOSI"),
+                            ("nucleo-f411re", "PB3 PB5 PB3 PA4", "twice"), ("nucleo-g0b1re", "PA14 PB5 PB4 PB0", "SWCLK")):
+        cfg = Config(Db(), name)
+        for k, v in (("RUN_SLOT", True), ("EXT_FLASH", True), ("EXT_FLASH_SIZE", "4M"), ("EXT_FLASH_PINS", pins)):
+            cfg.set(k, v)
+        said = " ".join(m for lvl, m in cfg.problems() if lvl == "error")
+        if why not in said:
+            print(f"  {name}: EXT_FLASH_PINS {pins}: not refused ({said or 'no error'})")
+            failed += 1
+    print(f"build-ext: {len(EXT)} boards, taken pins refused, {failed} failed")
     return failed
 
 
