@@ -12,10 +12,38 @@
  * a write that didn't take reports SLY_E_IO instead of corrupting the log.
  * Units whose new value is all ones are skipped ("0xFF programs nothing"):
  * that keeps ECC parts writable in the core's page-padded writes.
+ *
+ * The caches in front of the flash (F2, F4, L4, G4; the G0 has the instruction
+ * one) don't notice an erase, and on F4, L4 and G4 the data cache can be
+ * corrupted by a read while the flash is being written (errata "Data cache
+ * might be corrupted during Flash memory read-while-write operation"). So the
+ * data cache is off from unlock() to lock(), and both are emptied before they
+ * go back on. L4 and G4 come out of reset with them on; elsewhere an app may
+ * have turned them on. An F7 app may also have the core's own data cache on:
+ * its lines are dropped before anything is read back.
+ *
+ * Every access goes through RD/WR so tests/sim_stm32.c can run the driver on
+ * the host against a model of the three controllers.
  */
 #include "sly/kernel.h"
 #include "soc/st/stm32/stm32.h"
 #include <string.h>
+
+#ifdef SLY_HOST_SIM
+uint32_t sim_rd(uint32_t a, unsigned bits);
+void sim_wr(uint32_t a, uint32_t v, unsigned bits);
+#define RD32(a)         sim_rd((a), 32)
+#define RD16(a)         sim_rd((a), 16)
+#define WR32(a, v)      sim_wr((a), (v), 32)
+#define WR16(a, v)      sim_wr((a), (v), 16)
+#define BARRIER()       ((void)0)
+#else
+#define RD32(a)         REG32(a)
+#define RD16(a)         REG16(a)
+#define WR32(a, v)      (REG32(a) = (v))
+#define WR16(a, v)      (REG16(a) = (uint16_t)(v))
+#define BARRIER()       __asm volatile("dsb\n isb" ::: "memory")
+#endif
 
 #define F SLY_STM32_FLASH_REGS
 #define WAIT_LIMIT 20000000u
@@ -69,6 +97,7 @@ static bool sector_at(uint32_t off, uint32_t* idx, uint32_t* start, uint32_t* si
 #define CR_STRT (1u << 16)
 #define CR_LOCK (1u << 31)
 #define UNIT    4u
+#define HAS_CACHES 1
 #ifndef SLY_STM32_SNB_GAP_AT                 /* 2 MB dual-bank F42x/F43x: bank 2 sectors start at SNB 16 */
 #define SLY_STM32_SNB_GAP_AT 0
 #endif
@@ -87,72 +116,124 @@ static bool sector_at(uint32_t off, uint32_t* idx, uint32_t* start, uint32_t* si
 #define CR_STRT (1u << 16)
 #define CR_LOCK (1u << 31)
 #define UNIT    8u
+#define HAS_CACHES 1
+#ifndef SLY_STM32_BANK2_PAGE                 /* what bank 2's first page is called: 0, or 256 on the G0B1 */
+#define SLY_STM32_BANK2_PAGE 0
+#endif
 #else
 #error "no STM32 flash family selected"
 #endif
 
 static int wait_idle(void) {
-    for (uint32_t n = 0; REG32(SR) & SR_BSY; n++)
+    for (uint32_t n = 0; RD32(SR) & SR_BSY; n++)
         if (n > WAIT_LIMIT) return SLY_E_TIMEOUT;
-    uint32_t sr = REG32(SR);
-    REG32(SR) = sr & (SR_ERR | SR_EOP);     // write-1-to-clear
+    uint32_t sr = RD32(SR);
+    WR32(SR, sr & (SR_ERR | SR_EOP));     // write-1-to-clear
     return (sr & SR_ERR) ? SLY_E_IO : SLY_OK;
 }
 
-static void unlock(void) {
-    if (REG32(CR) & CR_LOCK) {
-        REG32(KEYR) = 0x45670123u;
-        REG32(KEYR) = 0xCDEF89ABu;
+/* An error flag a previous user left set isn't ours, and blocks programming on some parts (an L4 can
+ * come out of reset with OPTVERR set): cleared here, only a controller that stays busy is an error */
+static int unlock(void) {
+    int rc = wait_idle();
+    if (RD32(CR) & CR_LOCK) {
+        WR32(KEYR, 0x45670123u);
+        WR32(KEYR, 0xCDEF89ABu);
+    }
+    return rc == SLY_E_TIMEOUT ? rc : SLY_OK;
+}
+static void lock(void) { WR32(CR, RD32(CR) | (CR_LOCK)); }
+
+#ifdef HAS_CACHES
+#define ACR     (F + 0x00)
+#define ACR_ICEN  (1u << 9)                 /* (F7: the ART accelerator, same rules) */
+#define ACR_DCEN  (1u << 10)                /* (G0, F7: reserved, 0) */
+#define ACR_ICRST (1u << 11)
+#define ACR_DCRST (1u << 12)
+static uint32_t acr_was;
+
+static void caches_off(void) {
+    acr_was = RD32(ACR);
+    if (acr_was & ACR_DCEN) WR32(ACR, acr_was & ~ACR_DCEN);
+}
+static void caches_back(void) {
+    uint32_t off = acr_was & ~(ACR_ICEN | ACR_DCEN);
+    uint32_t rst = (acr_was & ACR_ICEN ? ACR_ICRST : 0) | (acr_was & ACR_DCEN ? ACR_DCRST : 0);
+    if (!rst) return;
+    WR32(ACR, off);                       // a cache can only be reset while it is off
+    WR32(ACR, off | rst);
+    WR32(ACR, off);
+    WR32(ACR, acr_was);
+}
+#else
+static void caches_off(void) {}
+static void caches_back(void) {}
+#endif
+
+/* the core's own data cache (Cortex-M7; the enable bit reads 0 on the others): forget [addr, addr+len) */
+static void refetch(uint32_t addr, uint32_t len) {
+#if defined(SLY_STM32_FLASH_F2F4)
+    if (!(RD32(0xE000ED14u) & (1u << 16))) return;     // CCR.DC
+    BARRIER();
+    for (uint32_t a = addr & ~31u; a < addr + len; a += 32) WR32(0xE000EF5Cu, a);   // DCIMVAC
+    BARRIER();
+#else
+    (void)addr; (void)len;
+#endif
+}
+
+static void fetch(uint32_t addr, uint8_t out[8]) {
+    for (unsigned i = 0; i < UNIT; i += 2) {
+        uint16_t v = RD16(addr + i);
+        memcpy(out + i, &v, 2);
     }
 }
-static void lock(void) { REG32(CR) |= CR_LOCK; }
 
 static bool blank(uint32_t addr, uint32_t len) {
     for (uint32_t i = 0; i < len; i += 4)
-        if (REG32(addr + i) != 0xFFFFFFFFu) return false;
+        if (RD32(addr + i) != 0xFFFFFFFFu) return false;
     return true;
 }
 
 static int erase_one(uint32_t idx, uint32_t start) {
-    int rc = wait_idle();
-    if (rc == SLY_E_TIMEOUT) return rc;
+    int rc;
 #if defined(SLY_STM32_FLASH_F0F1)
     (void)idx;
-    REG32(CR) |= CR_PER;
-    REG32(AR) = SLY_FLASH_BASE + start;
-    REG32(CR) |= CR_STRT;
+    WR32(CR, RD32(CR) | (CR_PER));
+    WR32(AR, SLY_FLASH_BASE + start);
+    WR32(CR, RD32(CR) | (CR_STRT));
     rc = wait_idle();
-    REG32(CR) &= ~CR_PER;
+    WR32(CR, RD32(CR) & (~CR_PER));
 #elif defined(SLY_STM32_FLASH_F2F4)
     (void)start;
     uint32_t snb = idx;
 #if SLY_STM32_SNB_GAP_AT
     if (snb >= SLY_STM32_SNB_GAP_AT) snb += 4;
 #endif
-    REG32(CR) = (REG32(CR) & ~(CR_SNB | CR_PSIZE)) | CR_SER | (snb << 3) | CR_X32;
-    REG32(CR) |= CR_STRT;
+    WR32(CR, (RD32(CR) & ~(CR_SNB | CR_PSIZE)) | CR_SER | (snb << 3) | CR_X32);
+    WR32(CR, RD32(CR) | (CR_STRT));
     rc = wait_idle();
-    REG32(CR) &= ~(CR_SER | CR_SNB);
+    WR32(CR, RD32(CR) & (~(CR_SER | CR_SNB)));
 #else
     (void)start;
     uint32_t page = idx, bker = 0;
 #if SLY_STM32_BANK_PAGES
-    if (page >= SLY_STM32_BANK_PAGES) { page -= SLY_STM32_BANK_PAGES; bker = 1; }
+    if (page >= SLY_STM32_BANK_PAGES) { page = page - SLY_STM32_BANK_PAGES + SLY_STM32_BANK2_PAGE; bker = 1; }
 #endif
     uint32_t bk = SLY_STM32_BKER_BIT ? (1u << SLY_STM32_BKER_BIT) : 0;
-    REG32(CR) = (REG32(CR) & ~(CR_PNB | bk)) | CR_PER | (page << 3) | (bker ? bk : 0);
-    REG32(CR) |= CR_STRT;
+    WR32(CR, (RD32(CR) & ~(CR_PNB | bk)) | CR_PER | (page << 3) | (bker ? bk : 0));
+    WR32(CR, RD32(CR) | (CR_STRT));
     rc = wait_idle();
-    REG32(CR) &= ~(CR_PER | CR_PNB | bk);
+    WR32(CR, RD32(CR) & (~(CR_PER | CR_PNB | bk)));
 #endif
     return rc;
 }
 
 int mcu_flash_erase(uint32_t off, size_t len) {
     if (off >= SLY_FLASH_SIZE || len > SLY_FLASH_SIZE - off) return SLY_E_BADARG;
-    int rc = SLY_OK;
     uint32_t end = off + (uint32_t)len;
-    unlock();
+    caches_off();
+    int rc = unlock();
     while (rc == SLY_OK && off < end) {
         uint32_t idx, start, size;
         if (!sector_at(off, &idx, &start, &size)) { rc = SLY_E_BADARG; break; }
@@ -160,23 +241,26 @@ int mcu_flash_erase(uint32_t off, size_t len) {
         mcu_wdt_feed();                     // big F2/F4/F7 sectors take seconds each
 #endif
         rc = erase_one(idx, start);
+        refetch(SLY_FLASH_BASE + start, size);
         if (rc == SLY_OK && !blank(SLY_FLASH_BASE + start, size)) rc = SLY_E_IO;
         off = start + size;
     }
     lock();
+    caches_back();
     return rc;
 }
 
 int mcu_flash_program(uint32_t off, const void* buf, size_t len) {
     if (off >= SLY_FLASH_SIZE || len > SLY_FLASH_SIZE - off || (off % UNIT) || (len % UNIT)) return SLY_E_BADARG;
     const uint8_t* src = buf;
-    int rc = SLY_OK;
-    unlock();
+    caches_off();
+    int rc = unlock();
+    refetch(SLY_FLASH_BASE + off, (uint32_t)len);
     for (uint32_t i = 0; rc == SLY_OK && i < len; i += UNIT) {
         uint32_t addr = SLY_FLASH_BASE + off + i;
         uint8_t want[8], old[8], ones[8];
         memcpy(want, src + i, UNIT);
-        memcpy(old, (const void*)(uintptr_t)addr, UNIT);
+        fetch(addr, old);
         memset(ones, 0xFF, sizeof ones);
         if (!memcmp(want, ones, UNIT)) continue;        // programs nothing
         if (!memcmp(old, want, UNIT)) continue;         // already holds it
@@ -184,33 +268,35 @@ int mcu_flash_program(uint32_t off, const void* buf, size_t len) {
         if (memcmp(old, ones, UNIT)) { rc = SLY_E_IO; break; }   // ECC: one write per erase
 #endif
         if ((rc = wait_idle()) != SLY_OK) break;
-        REG32(CR) |= CR_PG;
+        WR32(CR, RD32(CR) | (CR_PG));
 #if defined(SLY_STM32_FLASH_F0F1)
         uint16_t hw;
         memcpy(&hw, want, 2);
-        REG16(addr) = hw;
+        WR16(addr, hw);
 #elif defined(SLY_STM32_FLASH_F2F4)
-        REG32(CR) = (REG32(CR) & ~CR_PSIZE) | CR_X32 | CR_PG;
+        WR32(CR, (RD32(CR) & ~CR_PSIZE) | CR_X32 | CR_PG);
         uint32_t w;
         memcpy(&w, want, 4);
-        REG32(addr) = w;
+        WR32(addr, w);
 #else
         uint32_t w0, w1;
         memcpy(&w0, want, 4);
         memcpy(&w1, want + 4, 4);
-        REG32(addr) = w0;
-        __asm volatile("isb" ::: "memory");
-        REG32(addr + 4) = w1;
+        WR32(addr, w0);
+        BARRIER();
+        WR32(addr + 4, w1);
 #endif
-        __asm volatile("dsb" ::: "memory");
+        BARRIER();
         rc = wait_idle();
-        REG32(CR) &= ~CR_PG;
+        WR32(CR, RD32(CR) & (~CR_PG));
         // read back: NOR semantics, bits only go 1 -> 0
         uint8_t got[8];
-        memcpy(got, (const void*)(uintptr_t)addr, UNIT);
+        refetch(addr, UNIT);
+        fetch(addr, got);
         for (unsigned k = 0; rc == SLY_OK && k < UNIT; k++)
             if (got[k] != (uint8_t)(old[k] & want[k])) rc = SLY_E_IO;
     }
     lock();
+    caches_back();
     return rc;
 }

@@ -4,8 +4,9 @@ Read this before flashing a board.
 
 > **STM32: keep an ST-Link on SWD while you try a board.** STM32 flash writes
 > have run on one board so far, a Nucleo-F103RB (the F0/F1/F3 driver). The
-> F2/F4/F7 and L4/G0/G4 flash drivers, and every other family's clocks, pins and
-> watchdog, have never run on a chip: QEMU has no STM32 flash controller.
+> F2/F4/F7 and L4/G0/G4 flash drivers ran against register models only
+> (`tests/sim_stm32.c`), and every other family's clocks, pins and watchdog have
+> never run: QEMU has no STM32 flash controller.
 > Uploads, the boot log, confirming an image and the rollback floors all write
 > flash. Check that STM32CubeProgrammer can connect under reset and mass-erase
 > the board before you start, and leave readout protection alone (RDP level 2

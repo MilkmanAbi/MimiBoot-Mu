@@ -38,4 +38,5 @@ flash = "512K"
 ram = "144K"
 sectors = "256x2K"
 bank_pages = 128
+bank2_page = 256                     # bank 2's pages are numbered from here in FLASH_CR.PNB
 boot = "48K"

@@ -94,8 +94,8 @@ NOTES = {
 # per family: the parts that never ran, whatever the options
 NEVER_RAN = {
     "stm32": "STM32 hardware so far is one Nucleo-F103RB (3.0.0, 16 November 2026), which ran the F0/F1/F3 flash "
-             "driver. The F2/F4/F7 and L4/G0/G4 flash drivers have never run on a chip (QEMU has no STM32 flash "
-             "controller), nor have the other families' clocks, pins and watchdog. Uploads, the boot log, confirms "
+             "driver. The F2/F4/F7 and L4/G0/G4 flash drivers ran against register models, never on a chip (QEMU has no "
+             "STM32 flash controller), nor have the other families' clocks, pins and watchdog. Uploads, the boot log, confirms "
              "and floors all write flash.",
     "nrf": "nRF51 ran in QEMU. On nRF52 the UARTE console, the HF crystal start, APPROTECT, the watchdog, GPIO port 1 "
            "and VTOR have never run.",
@@ -198,7 +198,7 @@ actually been run. Pick a board, or open a maker below. The same facts in words 
 
 <div class="warn-box">
 <strong>STM32 users: keep an ST-Link (SWD) connected.</strong> STM32 flash writes have run on one board so far, a
-Nucleo-F103RB (the F0/F1/F3 driver). The F2/F4/F7 and L4/G0/G4 drivers have never run on a chip: QEMU has no STM32
+Nucleo-F103RB (the F0/F1/F3 driver). The F2/F4/F7 and L4/G0/G4 drivers ran against register models only: QEMU has no STM32
 flash controller. Uploads, the boot log, confirming an image and the rollback floors all write flash. Until your
 board has been tried, wire SWD (an ST-Link, or the one on a Nucleo), make sure STM32CubeProgrammer can
 <em>connect under reset</em> and mass-erase it, and don't touch readout protection (RDP level 2 can't be undone).

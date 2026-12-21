@@ -263,6 +263,7 @@ def stm32_macros(cfg: Config) -> list[str]:
         f"#define SLY_STM32_FLASH_REGS 0x{fam['flash_regs']:08x}u",
         f"#define SLY_STM32_BKER_BIT {fam.get('bker_bit', 0) if t.get('bank_pages') else 0}",
         f"#define SLY_STM32_BANK_PAGES {t.get('bank_pages', 0)}",
+        *([f"#define SLY_STM32_BANK2_PAGE {t.get('bank2_page')}"] if t.get('bank2_page') else []),
         f"#define SLY_RCC_BASE 0x{fam['rcc']:08x}u",
         f"#define SLY_RCC_CSR_OFF 0x{fam['rcc_csr']:x}u",
         f"#define SLY_RCC_RMVF_BIT {fam['rmvf_bit']}",
