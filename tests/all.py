@@ -9,7 +9,7 @@
     python3 tests/all.py --strict           a suite whose tools are missing fails the run
     python3 tests/all.py --list
 
-Up to four suites run side by side (-j; more need more memory than a laptop has
+Up to six suites run side by side (-j; more need more memory than a laptop has
 to spare). Each one's whole output goes to build/test-logs/<suite>.log; a failure
 prints the end of it. Linux or WSL.
 """
@@ -34,13 +34,14 @@ SUITES = {
     "host": ("the kernel on a simulated board: flash, power cuts, crypto; again under ASan + UBSan",
              ["tests/run.py"], [HOST_CC], True),
     "profiles": ("the kernel with features switched off", ["tests/test_profiles.py"], [HOST_CC], True),
-    "simflash": ("the SAM D and STM32 flash drivers against register models", ["tests/test_sim_flash.py"], [HOST_CC], True),
+    "simflash": ("the flash drivers against models of their hardware", ["tests/test_sim_flash.py"], [HOST_CC], True),
     "tools": ("mbtool: packing, signing, encryption, UF2", ["tests/test_tools.py"], [], True),
     "config": ("the configuration model and the TUI's logic", ["tests/test_muconfigurator.py"], [], True),
     "tui": ("the menu in a real terminal", ["tests/tui_smoke.py"], [], True),
     "mu": ("the Kconfig and Kbuild trees, every mu command", ["tests/test_mu.py"], [ARM, AVR], False),
     "boards": ("every board builds and fits", ["tests/test_muconfigurator.py", "--build-all"], [ARM, AVR, RV], False),
     "variants": ("the boards with two stages, SMP, LMS", ["tests/test_muconfigurator.py", "--build-variants"], [ARM], False),
+    "ext": ("every chip family with its slots on an SPI flash", ["tests/test_muconfigurator.py", "--build-ext"], [ARM], False),
     "pico": ("every Raspberry Pi board, with the Pico SDK", ["tests/test_pico.py"], [ARM, "cmake", "ninja"], False),
     "riscv": ("the RISC-V board in QEMU", ["tests/qemu/test_riscv.py"], [RV, "qemu-system-riscv32"], False),
     "stack": ("how deep the stack gets, against its budget", ["tests/qemu/test_stack.py"], [ARM, "qemu-system-arm"], False),
@@ -49,7 +50,7 @@ SUITES = {
               [ARM, "cmake", "ninja", "make", "qemu-system-arm"], False),
     "qemu-stm": ("STM32 boards in QEMU", ["tests/qemu/test_qemu.py", "netduinoplus2", "stm32vldiscovery"],
                  [ARM, "qemu-system-arm"], False),
-    "qemu-nrf": ("the nRF51 in QEMU: images, console, floors, unlock", ["tests/qemu/test_qemu.py", "nrf-basics"],
+    "qemu-nrf": ("the nRF51 in QEMU: images, console, floors, unlock", ["tests/qemu/test_qemu.py", "nrf-basics", "run-slot"],
                  [ARM, "qemu-system-arm"], False),
     "qemu-2st": ("... two stages, revoked keys, encryption", ["tests/qemu/test_qemu.py", "two-stage", "revoke", "enc"],
                  [ARM, "qemu-system-arm"], False),
@@ -72,8 +73,8 @@ def main() -> int:
     p.add_argument("suites", nargs="*", metavar="SUITE")
     p.add_argument("--quick", action="store_true")
     p.add_argument("--fuzz", type=int, metavar="SECONDS", help="also fuzz, this long per target (needs clang)")
-    p.add_argument("-j", type=int, default=max(1, min(4, (os.cpu_count() or 2) // 3)), metavar="N",
-                   help="suites at a time (default: a third of the CPUs, at most 4)")
+    p.add_argument("-j", type=int, default=max(1, min(6, (os.cpu_count() or 2) // 2)), metavar="N",
+                   help="suites at a time (default: half the CPUs, at most 6)")
     p.add_argument("--strict", action="store_true", help="missing tools are a failure, not a skip")
     p.add_argument("--list", action="store_true")
     a = p.parse_args()
@@ -85,7 +86,10 @@ def main() -> int:
     unknown = [s for s in a.suites if s not in SUITES]
     if unknown:
         p.error(f"no suite {', '.join(unknown)} (there are: {', '.join(SUITES)})")
+    # the long ones first, so nobody waits for one that started last
+    slow = ["variants", "qemu-2st", "pico", "qemu-stm", "qemu-smp", "qemu-nrf", "boards", "host"]
     names = a.suites or [n for n, s in SUITES.items() if s[3] or not a.quick]
+    names = sorted(names, key=lambda n: slow.index(n) if n in slow else len(slow))
     todo = [(n, SUITES[n][1], SUITES[n][2]) for n in names]
     if a.fuzz:
         todo.append(("fuzz", ["tests/fuzz/run_fuzz.py", str(a.fuzz)], [(os.environ.get("FUZZ_CC", "clang"),)]))

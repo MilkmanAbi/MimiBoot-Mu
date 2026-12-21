@@ -5,3 +5,8 @@ tx = "P1.11"
 rx = "P1.12"
 led = "P0.26"
 status = "built"
+
+# on the board, for EXT_FLASH: Puya P25Q16H
+[spi_flash]
+size = "2M"
+pins = "P0.21 P0.20 P0.24 P0.25 P0.22 P0.23"          # SCK MOSI MISO CS, then WP# HOLD# (held high)

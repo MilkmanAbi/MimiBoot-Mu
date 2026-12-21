@@ -22,8 +22,10 @@
  * Built with -DSLY_CM_CLIENT the same file is the app side instead: only the
  * flash, layout and reboot parts, as sly_mcu_port for client/sly_client.c.
  */
+#include "sly/flash-map.h"
 #include "sly/kernel.h"
 #include "sly/soc.h"
+#include "sly/spi-nor.h"
 #include <string.h>
 
 static const sly_layout_t layout = SLY_LAYOUT_INIT;
@@ -286,6 +288,11 @@ static bool own_flash(uint32_t off, size_t n) {
 #endif
     }
 #endif
+#if CONFIG_RUN_SLOT && defined(SLY_CM_CLIENT)
+    // the copy this app runs from: the bootloader's to write
+    for (int i = 0; i < layout.n_slots; i++)
+        if (layout.slot[i].role == SLY_ROLE_RUN && off < layout.slot[i].offset + layout.slot[i].size && off + n > layout.slot[i].offset) return true;
+#endif
     (void)n;
     return false;
 }
@@ -308,6 +315,17 @@ static const sly_flash_t internal_flash = { .name = "flash", .read = fd_read, .e
                                             .xip_base = SLY_FLASH_BASE };
 #else
 static const sly_flash_t internal_flash = { .name = "flash", .read = fd_read, .xip_base = SLY_FLASH_BASE };
+#endif
+#if CONFIG_EXT_FLASH && !defined(SLY_CM_STAGE0)
+/* the slots are on an SPI flash chip, after the chip's own flash in the layout's offsets */
+static const sly_spi_nor_t ext_chip = { &sly_gpio_spi, SLY_EXT_SIZE };
+static const sly_flash_t ext_flash = SLY_SPI_NOR("spi", &ext_chip);
+static const sly_flash_part_t flash_parts[] = { { 0, SLY_FLASH_SIZE, &internal_flash }, { SLY_EXT_BASE, SLY_EXT_SIZE, &ext_flash } };
+static const sly_flash_map_t flash_parts_map = { flash_parts, 2 };
+static const sly_flash_t board_flash = SLY_FLASH_MAP("flash + spi", &flash_parts_map, SLY_FLASH_BASE);
+#define BOARD_FLASH (&board_flash)
+#else
+#define BOARD_FLASH (&internal_flash)
 #endif
 
 /* The rollback floors' store: the last erase unit of the bootloader region
@@ -388,7 +406,7 @@ static const sly_sys_t sys = { .reboot = client_reboot, .poweroff = POWEROFF, .r
 static const sly_boot_t boot = { .self_slot = client_self_slot };
 const sly_platform_t sly_mcu_port = {
     .name = SLY_BOARD_NAME, .target = SLY_TARGET, .layout = &layout, .arch = SLY_ARCH_ARM,
-    .trust = &trust, .flash = &internal_flash, .console = &sly_console_none, .wdt = &sly_watchdog_none,
+    .trust = &trust, .flash = BOARD_FLASH, .console = &sly_console_none, .wdt = &sly_watchdog_none,
     .sys = &sys, .boot = &boot, .store = FLOOR,
 };
 #else
@@ -427,6 +445,9 @@ static void quiesce(void) {
     mcu_uart_deinit();
 #endif
     mcu_pins_release();
+#if CONFIG_EXT_FLASH && !defined(SLY_CM_STAGE0)
+    sly_gpio_spi_release();
+#endif
 #endif
     mcu_restore();
 }
@@ -663,7 +684,7 @@ static const sly_boot_t boot = {
 };
 const sly_platform_t sly_mcu_port = {
     .name = SLY_BOARD_NAME, .target = SLY_TARGET, .layout = &layout, .arch = SLY_ARCH_ARM,
-    .trust = &trust, .flash = &internal_flash, .console = &console, .wdt = &wdt, .sys = &sys, .boot = &boot,
+    .trust = &trust, .flash = BOARD_FLASH, .console = &console, .wdt = &wdt, .sys = &sys, .boot = &boot,
     .store = FLOOR,
 };
 

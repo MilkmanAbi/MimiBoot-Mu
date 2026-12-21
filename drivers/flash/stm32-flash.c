@@ -30,18 +30,8 @@
 #include <string.h>
 
 #ifdef SLY_HOST_SIM
-uint32_t sim_rd(uint32_t a, unsigned bits);
-void sim_wr(uint32_t a, uint32_t v, unsigned bits);
-#define RD32(a)         sim_rd((a), 32)
-#define RD16(a)         sim_rd((a), 16)
-#define WR32(a, v)      sim_wr((a), (v), 32)
-#define WR16(a, v)      sim_wr((a), (v), 16)
 #define BARRIER()       ((void)0)
 #else
-#define RD32(a)         REG32(a)
-#define RD16(a)         REG16(a)
-#define WR32(a, v)      (REG32(a) = (v))
-#define WR16(a, v)      (REG16(a) = (uint16_t)(v))
 #define BARRIER()       __asm volatile("dsb\n isb" ::: "memory")
 #endif
 

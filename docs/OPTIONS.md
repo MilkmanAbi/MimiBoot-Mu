@@ -3,7 +3,7 @@
 Generated from the Kconfig tree by `python muconfigurator.py docs`; don't edit by hand.
 Set options in the TUI (`python muconfigurator.py`) or with `python muconfigurator.py set ID=value`.
 
-**Cost** is the flash a feature adds when it is on, measured by building a reference board with its defaults and again with that one option flipped: nucleo-f411re (mcu, default build 35.8 KB), uno (avr, default build 1.6 KB). Other chips differ a little (Cortex-M0 code is larger).
+**Cost** is the flash a feature adds when it is on, measured by building a reference board with its defaults and again with that one option flipped: nucleo-f411re (mcu, default build 35.9 KB), uno (avr, default build 1.6 KB). Other chips differ a little (Cortex-M0 code is larger).
 
 ## Presets
 
@@ -32,6 +32,46 @@ ab+golden: A/B plus a recovery image that is only ever replaced by a newer versi
 
 (RP boards use fixed presets with A/B + golden.)
 
+### `RUN_SLOT`: Images run from one place (copied there from their slot)
+
+default **off**; needs `IMG_NATIVE`, `!IMG_MCUBOOT`, `!IMG_RAW`, `!TWO_STAGE`; cost ~592 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
+
+Normally an image runs from the slot it is in, so it has to be linked for that slot. With this, slots only store images. The bootloader copies the one it boots to a place of its own, checks the copy, and starts it there. Every image is linked for that one address, and the same file fits any slot.
+
+It costs one more slot's worth of flash, and a copy whenever another image boots (not on every boot). A power cut while copying is harmless: the slot still has the image, and the next boot copies it again.
+
+Slyvixen images only (not Zephyr / MCUboot or raw ones).
+
+C macro: `CONFIG_RUN_SLOT`
+
+### `EXT_FLASH`: Slots on an external SPI flash chip
+
+default **off**; needs `RUN_SLOT`, `!LOCK_GOLDEN`. (full core)
+
+Put the slots on an SPI NOR chip (W25Q, MX25, GD25, P25Q ... up to 16 MB) and give the chip's own flash to the image that runs. The boot log, the config and the running copy stay inside.
+
+If the external chip stops answering, the board still boots what is in the run slot.
+
+What is on the chip can be read by anyone with a probe, so encrypted updates lose their point: images are stored decrypted. It can also be changed by anyone; with signatures required, that is refused when the image is checked, and the copy that runs is checked after the copying.
+
+An app that updates itself uses the same driver and pins from the client library; don't use the chip from two places at once.
+
+C macro: `CONFIG_EXT_FLASH`
+
+### `EXT_FLASH_SIZE`: Size of the external flash (2M, 8M ...; empty: the board's)
+
+default ****; needs `EXT_FLASH`. (full core)
+
+The chip's size in bytes, not bits: a W25Q64 is 8M. Up to 16M.
+
+### `EXT_FLASH_PINS`: Its pins: SCK MOSI MISO CS (empty: the board's)
+
+default ****; needs `EXT_FLASH`. (full core)
+
+Four pins in this order, as the board's documentation names them: "PA5 PA7 PA6 PA4", or "P0.19 P0.20 P0.21 P0.17" on Nordic chips. Any GPIO will do: the bootloader drives them itself, without an SPI controller. More pins after these are held high while the chip is in use (its WP# and HOLD#, where they are wired to the MCU).
+
+Boards with such a chip on them already know (see `mu show`).
+
 ### `AUX_SLOTS`: Extra (aux) slots
 
 default **0**; 0..3; needs `LAYOUT=ab+golden`. (full core; builds: STM32/nRF/SAMD)
@@ -40,7 +80,7 @@ More images to boot from menu/config entries: a test build, a second OS, a facto
 
 ### `AB_TRIAL`: Updates must confirm (trial boots + automatic rollback)
 
-default **on**; off on STM32/nRF/SAMD; needs `LAYOUT!=single`; cost ~16 B on nucleo-f411re. (full core)
+default **on**; off on STM32/nRF/SAMD; needs `LAYOUT!=single`; cost ~32 B on nucleo-f411re. (full core)
 
 A new A/B image gets a few boots to call sly_client_confirm(); if it doesn't, the bootloader goes back to the previous good image.
 
@@ -78,7 +118,7 @@ C macro: `CONFIG_TRIAL_MS`
 
 ### `CRASH_GUARD`: Crash-loop guard
 
-default **on**; needs `LAYOUT!=single`; cost ~144 B on nucleo-f411re. (full core)
+default **on**; needs `LAYOUT!=single`; cost ~128 B on nucleo-f411re. (full core)
 
 After several watchdog resets in a row of a confirmed image, boot the other good image (or golden) instead. Needs somewhere to fall back to, so not with a single slot.
 
@@ -86,7 +126,7 @@ C macro: `CONFIG_CRASH_GUARD`
 
 ### `ANTI_ROLLBACK`: Anti-rollback (security version floor)
 
-default **on**; cost ~164 B on nucleo-f411re. (full core)
+default **on**; cost ~148 B on nucleo-f411re. (full core)
 
 Once an image with security version N is confirmed, A/B images below N are refused, so nobody can reinstall an old vulnerable build.
 
@@ -128,7 +168,7 @@ C macro: `CONFIG_IMG_MCUBOOT`
 
 ### `IMG_RAW`: Raw firmware (FreeRTOS, bare metal, Arduino .bin)
 
-default **off**; cost ~340 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
+default **off**; cost ~356 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
 
 Boot a plain .bin whose vector table sits at the very start of a slot (link the firmware at the slot address).
 
@@ -140,7 +180,7 @@ C macro: `CONFIG_IMG_RAW`
 
 ### `RAM_IMAGES`: RAM images
 
-default **on**; cost ~480 B on nucleo-f411re. (full core)
+default **on**; cost ~464 B on nucleo-f411re. (full core)
 
 Images that are copied to RAM, checked there and started there, and the console's 'ramboot' (try an image without touching flash). The RP2040 port needs this (it can't remap XIP slots).
 
@@ -152,7 +192,7 @@ What the bootloader checks before it starts an image: the payload hash (every bo
 
 ### `BOOT_VERIFY`: Check the image hash: every boot / once / never
 
-default **every-boot**; one of `every-boot`, `once`, `never`; `never` -52 B on nucleo-f411re. (full core)
+default **every-boot**; one of `every-boot`, `once`, `never`; `never` -40 B on nucleo-f411re. (full core)
 
 every-boot: SHA-256 of the whole payload before every start (catches flash corruption; roughly 10-100 ms per 100 KB at reset clocks).
 
@@ -224,7 +264,7 @@ C macro: `CONFIG_ENCRYPTED_IMAGES`
 
 ### `BOOT_RECORD`: Boot record for the app (measured boot)
 
-default **off**; cost ~308 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
+default **off**; cost ~324 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
 
 Right before starting an image that asks for it (an SLY_BOOT_RECORD_BUFFER in its RAM, see slyvixen/record.h), Slyvixen writes what held on this boot: signature verified and with which key, payload hashed, trial or not, the rollback floor, the payload hash, the SHA-256 of the bootloader's own image and a measurement binding the two with the image header. A server that knows both builds can recompute the measurement. It is a report the image can pass on, not attestation: nothing in it is signed by the device. Costs about 0.4 KB, and hashing the bootloader takes a few milliseconds on each boot of an image that asks.
 
@@ -248,7 +288,7 @@ C macro: `CONFIG_CFG_SIGNED`
 
 ### `FAULT_HARDENING`: Harden the boot decision against glitches
 
-default **on**; cost ~192 B on nucleo-f411re. (full core)
+default **on**; cost ~176 B on nucleo-f411re. (full core)
 
 Makes a voltage or clock glitch that skips one instruction much less likely to start an image that failed its checks. The hash and the final signature comparison run in constant time and twice; each check leaves a multi-bit token only when it really passes; right before jumping, the tokens and the rollback floor are checked again, from a different place in the code. A glitch now has to hit two independent spots.
 
@@ -318,7 +358,7 @@ The text console on USB (RP) or a UART: boot menu, command line, diagnostic comm
 
 ### `CONSOLE`: Console with boot menu
 
-default **on**; cost ~21.3 KB on nucleo-f411re. (full core)
+default **on**; cost ~21.5 KB on nucleo-f411re. (full core)
 
 USB (RP) or UART (STM32, nRF, SAMD) text console with the boot menu. Without it, a board with nothing bootable falls back to the chip's ROM loader (RP, STM32; nRF and SAMD have none and wait for a debugger).
 
@@ -326,7 +366,7 @@ C macro: `CONFIG_CONSOLE`
 
 ### `SHELL`: Command line (ls, boot, confirm, recv, erase, cfg ...)
 
-default **on**; needs `CONSOLE`; cost ~18.7 KB on nucleo-f411re. (full core)
+default **on**; needs `CONSOLE`; cost ~18.9 KB on nucleo-f411re. (full core)
 
 The console's command line ('c' in the menu). Off: the menu alone (pick an entry, edit its args, reboot). Uploads need it.
 
@@ -430,7 +470,7 @@ What the started image gets from the bootloader and how a running OS can talk ba
 
 ### `HANDOFF`: Boot handoff (slot, entry, args, reset cause -> the image's RAM)
 
-default **on**; cost ~1.5 KB on nucleo-f411re. (full core)
+default **on**; cost ~1.4 KB on nucleo-f411re. (full core)
 
 A checksummed block the image finds at the address its header names: which slot and entry it was started from, the args, why the chip reset.
 
@@ -438,7 +478,7 @@ C macro: `CONFIG_HANDOFF`
 
 ### `CONTROL`: OS control service (reboot into menu / entry / slot / flash mode)
 
-default **on**; cost ~832 B on nucleo-f411re. (full core)
+default **on**; cost ~816 B on nucleo-f411re. (full core)
 
 Lets a running OS queue a versioned request (sly_client_request) that the bootloader consumes on the next boot.
 
@@ -458,7 +498,7 @@ C macro: `CONFIG_OS_HOOKS`
 
 ### `SCRUB_RAM`: Wipe the bootloader's RAM before handing over
 
-default **off**; cost ~16 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
+default **off**; cost ~32 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
 
 On the way out the bootloader zeroes its own RAM region (its data, boot log copy, config text, stack) from registers only, then jumps: the image starts with nothing of the bootloader left in RAM. The handoff block lives in the image's RAM and survives. Costs a few microseconds.
 
@@ -478,7 +518,7 @@ C macro: `CONFIG_BAUD`
 
 ### `BOARD_LED`: Use the board LED (lit while the bootloader waits for a key)
 
-default **on**; cost ~96 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD, board-built)
+default **on**; cost ~80 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD, board-built)
 
 Off: the bootloader never touches the LED pin.
 
@@ -486,7 +526,7 @@ C macro: `CONFIG_BOARD_LED`
 
 ### `BOARD_BUTTON`: Board button opens the menu
 
-default **on**; cost ~128 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD, board-built)
+default **on**; cost ~112 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD, board-built)
 
 Off: the bootloader never reads the button pin (the UART break-in and OS requests still work).
 
@@ -510,7 +550,7 @@ With TWO_STAGE this is stage 0's region (stage 0 + the store); chip means auto t
 
 ### `TWO_STAGE`: Two-stage bootloader (updatable in the field)
 
-default **off**; cost ~900 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
+default **off**; cost ~940 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
 
 Split Slyvixen in two. Stage 0 is small and never changes: it checks the two stage-1 copies (s1a, s1b) and starts the best one. Stage 1 is the whole bootloader (console, uploads, A/B, everything), and is updated like an app: upload a new one into the copy that isn't running (mbtool loader), reboot. A new stage 1 is on trial until it gets as far as starting an image; after 3 boots that don't, stage 0 goes back to the old copy.
 

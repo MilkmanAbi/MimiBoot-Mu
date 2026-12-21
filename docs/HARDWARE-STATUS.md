@@ -113,6 +113,14 @@ loader "USB", and bare error codes from mbtool.
 | `CONSOLE_USB` (SAM D21/D51 native USB, TinyUSB) | built for every SAM D board (D21 about 47 KB of the 48 KB region, D51 about 46.5 KB); the USB descriptors linked into each binary are checked (lengths, interface association, two interfaces, three endpoints of the right type and size); the vector table checked by hand (IRQ 7 on D21 to the USB handler, the rest to the fault handler). **Never enumerated**: no SAM D board here. The clock bring-up (DFLL in USB recovery mode, the D21's move to 48 MHz) and its teardown before the app are written from the datasheets and cross-checked against Adafruit's UF2 bootloader; nothing of it has run |
 | `mbtool provision` | prints steps (run for nRF52840, nRF51, STM32F411, STM32L476, SAM D21, Uno); none of the printed commands has been run by us |
 
+### Slots on an external SPI flash (added 21 December 2026)
+
+**Model** and **emulator**, never a real chip: the SPI NOR driver and its pins ran
+against a bit-level model of the flash on each vendor's GPIO block
+(`tests/sim_spinor.c`); copying images to the run slot ran in the host simulator
+(power cuts and failures at every access) and on the nRF51 in QEMU, with the slots
+in its own flash. Details: [EXTERNAL-FLASH.md](EXTERNAL-FLASH.md).
+
 ### Not done / not claimed
 
 - **STM32 flash: only the F0/F1/F3 driver has run, on an F103.** The F2/F4/F7 and

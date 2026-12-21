@@ -1,0 +1,3 @@
+# SPI buses
+boot-$(CONFIG_EXT_FLASH)   += gpio-spi.c
+client-$(CONFIG_EXT_FLASH) += gpio-spi.c

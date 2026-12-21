@@ -97,6 +97,9 @@ def plan(cfg: Config, out: Path, tool: str | None = None, interface: str | None 
         s = next((s for s in (lay or {}).get("slots", []) if s["name"] == slot), None)
         if not s:
             raise FlashError(f"no slot {slot!r} in this layout")
+        if "address" not in s:
+            raise FlashError(f"slot {s['name']} is on the external flash, which a debug probe can't write: "
+                             "start the bootloader and use `mbtool install`")
         extra = (image, s["address"])
     if found == "probe-rs":
         chip = probe_rs_chip(cfg)

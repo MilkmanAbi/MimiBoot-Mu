@@ -97,6 +97,8 @@ def prepare(cfg: Config, out: Path, image: Path | None, slot: str, fresh: bool) 
         s = next((s for s in lay["slots"] if s["name"] == slot), None)
         if not s:
             raise RunError(f"no slot {slot!r} (slots: {', '.join(x['name'] for x in lay['slots'])})")
+        if s.get("device") == "ext":
+            raise RunError(f"slot {slot} is on the external flash: QEMU has none")
         if len(payload) > s["size"]:
             raise RunError(f"{image} is {len(payload)} bytes, slot {slot} holds {s['size']}")
         flash[s["offset"]:s["offset"] + len(payload)] = payload

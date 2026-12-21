@@ -222,7 +222,7 @@ def build_mcu(cfg: Config, out: Path, log=print) -> dict:
             "ram_used": sz["ram"], "ram_region": loader_ram, "stack": stack,
             "features": {o.id: cfg.effective(o.id) for o in cfg.options()},
             "files": ["slyvixen.elf", "slyvixen.bin", "slyvixen.hex", "layout.txt", "layout.json",
-                      "zephyr-partitions.overlay"] + [f"app-slot-{s.name}.ld" for s in lay.slots],
+                      "zephyr-partitions.overlay"] + [f"app-slot-{s.name}.ld" for s in lay.slots if s.name != "run"],
             "notes": lay.notes, "recipe": recipe}
     (out / "build-info.json").write_text(json.dumps(info, indent=2, default=str) + "\n")
     return info

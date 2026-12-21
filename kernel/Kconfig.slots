@@ -31,6 +31,64 @@ config LAYOUT_AB_GOLDEN
 
 endchoice
 
+config RUN_SLOT
+	bool "Images run from one place (copied there from their slot)"
+	depends on BUILD_MCU
+	depends on IMG_NATIVE && !IMG_MCUBOOT && !IMG_RAW && !TWO_STAGE
+	default n
+	help
+	  Normally an image runs from the slot it is in, so it has to be linked
+	  for that slot. With this, slots only store images. The bootloader
+	  copies the one it boots to a place of its own, checks the copy, and
+	  starts it there. Every image is linked for that one address, and the
+	  same file fits any slot.
+
+	  It costs one more slot's worth of flash, and a copy whenever another
+	  image boots (not on every boot). A power cut while copying is harmless:
+	  the slot still has the image, and the next boot copies it again.
+
+	  Slyvixen images only (not Zephyr / MCUboot or raw ones).
+
+config EXT_FLASH
+	bool "Slots on an external SPI flash chip"
+	depends on RUN_SLOT && !LOCK_GOLDEN
+	default n
+	help
+	  Put the slots on an SPI NOR chip (W25Q, MX25, GD25, P25Q ... up to
+	  16 MB) and give the chip's own flash to the image that runs. The boot
+	  log, the config and the running copy stay inside.
+
+	  If the external chip stops answering, the board still boots what is in
+	  the run slot.
+
+	  What is on the chip can be read by anyone with a probe, so encrypted
+	  updates lose their point: images are stored decrypted. It can also be
+	  changed by anyone; with signatures required, that is refused when the
+	  image is checked, and the copy that runs is checked after the copying.
+
+	  An app that updates itself uses the same driver and pins from the
+	  client library; don't use the chip from two places at once.
+
+config EXT_FLASH_SIZE
+	string "Size of the external flash (2M, 8M ...; empty: the board's)"
+	depends on EXT_FLASH
+	default ""
+	help
+	  The chip's size in bytes, not bits: a W25Q64 is 8M. Up to 16M.
+
+config EXT_FLASH_PINS
+	string "Its pins: SCK MOSI MISO CS (empty: the board's)"
+	depends on EXT_FLASH
+	default ""
+	help
+	  Four pins in this order, as the board's documentation names them:
+	  "PA5 PA7 PA6 PA4", or "P0.19 P0.20 P0.21 P0.17" on Nordic chips. Any
+	  GPIO will do: the bootloader drives them itself, without an SPI
+	  controller. More pins after these are held high while the chip is in
+	  use (its WP# and HOLD#, where they are wired to the MCU).
+
+	  Boards with such a chip on them already know (see `mu show`).
+
 config AUX_SLOTS
 	int "Extra (aux) slots"
 	depends on BUILD_MCU

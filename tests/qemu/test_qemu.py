@@ -829,6 +829,50 @@ def lms_tests(work: Path, db, check, board, machine, ram_lo, ram_hi, probe):
     check(f"{board}: LMS: ... and boots after a power cycle", "MU-APP lms-up" in o, o[-1500:])
 
 
+def run_slot_tests(work: Path, db, check, board, machine, ram_lo, ram_hi, probe):
+    """13. RUN_SLOT on the nRF51: images are stored in a and b, all linked for the run slot, copied
+    there by the NVMC driver (QEMU models it) and started there."""
+    cfg = Config(db, board)
+    for k, v in (("RUN_SLOT", True), ("AB_TRIAL", True)):
+        cfg.set(k, v)
+    out = work / f"{board}-run"
+    info = mubuild.build(cfg, out, log=lambda *a: None)
+    lay = json.loads((out / "layout.json").read_text())
+    slot = {s["name"]: s for s in lay["slots"]}
+    print(f"\n{board} (run slot): bootloader {info['flash_used']} B flash; run at 0x{lay['run']['address']:x}")
+    check(f"{board}: RUN: every slot's images link for the run slot",
+          slot["a"]["link_native"] == slot["b"]["link_native"] == lay["run"]["address"] + 0x1000, str(slot))
+    img = {}
+    for name, ver in (("one", "1.0.0"), ("two", "2.0.0")):
+        elf = build_nrf_app(work, f"run-{name}", slot["a"]["link_native"], ram_lo, ram_hi, probe)
+        img[name] = work / f"run-{name}.mimg"
+        mbtool("pack", str(elf), "--target", lay["target"], "-o", str(img[name]), "--version", ver)
+    flash = bytearray(flash_image(work, "run", lay["flash_size"], out / "slyvixen.bin", slot["a"]["offset"], img["one"].read_bytes()).read_bytes())
+    where = f"relay={slot['a']['link_native']:08x}"
+    one = work / "run-one.flash.bin"
+    one.write_bytes(flash)
+    o = boot(machine, one)
+    check(f"{board}: RUN: the image in a is copied and runs from the run slot", "MU-APP run-one" in o and "slot=a" in o and where in o, o)
+    b = img["two"].read_bytes()
+    flash[slot["b"]["offset"]:slot["b"]["offset"] + len(b)] = b
+    # ... and what the run slot holds is an older image, as after an update
+    r = slot["run"]["offset"]
+    old = img["one"].read_bytes()
+    flash[r:r + len(old)] = old
+    both = work / "run-both.flash.bin"
+    both.write_bytes(flash)
+    o = boot(machine, both)
+    check(f"{board}: RUN: the update in b, linked for the same address, replaces it there",
+          "MU-APP run-two" in o and "slot=b" in o and where in o, o)
+    # a copy that says it is image two, with a wrong byte: copied again, never started
+    flash[r:r + len(b)] = b
+    flash[r + 0x1000 + 40] ^= 0x10
+    bad = work / "run-bad.flash.bin"
+    bad.write_bytes(flash)
+    o = boot(machine, bad)
+    check(f"{board}: RUN: a damaged copy is made again", "MU-APP run-two" in o and "slot=b" in o, o)
+
+
 def revoke_tests(work: Path, db, check, board, machine, ram_lo, ram_hi, probe):
     """9. Key revocation on the nRF51: a statement from the revocation key, sent with
     mbtool's code, goes into the protected store; after a power cycle an image
@@ -1092,7 +1136,7 @@ def main():
         nrf51_tests(work, db, check)
     args = (work, db, check, "microbit", "microbit", 0x20000008, 0x20004000, 256 * 1024 - 4)
     for part, fn, more in (("two-stage", two_stage_tests, ()), ("smp", smp_tests, (imgtool,)), ("revoke", revoke_tests, ()),
-                           ("enc", enc_tests, ()), ("record", record_tests, ()), ("lms", lms_tests, ())):
+                           ("enc", enc_tests, ()), ("record", record_tests, ()), ("lms", lms_tests, ()), ("run-slot", run_slot_tests, ())):
         if every or part in only:
             fn(*args, *more)
 

@@ -769,11 +769,13 @@ def layout_lines(cfg: Config) -> list[str]:
     except Exception as e:      # noqa: BLE001 - shown to the user
         return [f"layout error: {e}"]
     fb = gen.flash_base(cfg)
-    total = lay.flash_size
-    out = [f"{cfg.t.chip_name}: {total // 1024} KB flash at 0x{fb:08x}", ""]
+    total = max(lay.flash_size, lay.ext_size)
+    out = [f"{cfg.t.chip_name}: {lay.flash_size // 1024} KB flash at 0x{fb:08x}"
+           + (f", {lay.ext_size // 1024} KB external" if lay.ext_size else ""), ""]
     for r in lay.regions():
         bar_ = G["full"] * max(1, round(36 * r.size / total))
-        out.append(f"  {r.name:6} 0x{fb + r.offset:08x} {r.size // 1024:6} KB  {bar_}")
+        at = f"0x{fb + r.offset:08x}" if r.offset < gen.EXT_BASE else f"ext 0x{r.offset - gen.EXT_BASE:06x}"
+        out.append(f"  {r.name:6} {at} {r.size // 1024:6} KB  {bar_}")
     return out + [""] + [f"note: {n}" for n in lay.notes]
 
 

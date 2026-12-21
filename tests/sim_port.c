@@ -8,6 +8,7 @@
  * top 64 KB belonging to "the bootloader".
  */
 #include "tests/sim_port.h"
+#include "sly/flash-map.h"
 #include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -65,6 +66,7 @@ static const sly_layout_t layout2 = {
     .data = { 0x1F0000, SIM_FLASH_SIZE - 0x1F0000 },
 };
 
+#if CONFIG_RUN_SLOT
 // run-slot mode (sim_run_slot_mode): images run at 0x020000 only, copied there from slots on "another chip" (0x080000 up)
 static const sly_layout_t layout3 = {
     .flash_size = SIM_FLASH_SIZE, .sector_size = 4096, .page_size = 256,
@@ -76,7 +78,7 @@ static const sly_layout_t layout3 = {
               { 0x140000, 0x080000, SLY_ROLE_GOLDEN, "g" }, { 0x020000, 0x060000, SLY_ROLE_RUN, "run" } },
     .data = { 0x1F0000, SIM_FLASH_SIZE - 0x1F0000 },
 };
-void sim_run_slot_mode(bool on) { sim_port.layout = on ? &layout3 : &layout; }
+#endif
 
 // the stage-1 key in two-stage mode: tests/gen_signed.py's OTHER_SECRET (so the app key can't sign a stage 1)
 static uint8_t s1_keys[1][32];
@@ -320,6 +322,18 @@ sly_sys_t sim_sys = { .time_ms = f_time, .reboot = f_reboot, .reboot_rom = f_rom
 sly_boot_t sim_boot = { .can_start = f_can_start, .launch = f_launch, .ram_ptr = f_ram_ptr, .launch_ram = f_launch_ram,
                         .switch_arch = f_switch_arch, .loader_hash = f_loader_hash, .self_slot = f_self };
 
+#if CONFIG_RUN_SLOT
+// run-slot mode: the same array as two devices, through the flash map (as a board with an SPI flash has it)
+#define CHIP2 0x080000u
+static int c2_read(const sly_flash_t* f, uint32_t off, void* buf, size_t len) { (void)f; return f_read(CHIP2 + off, buf, len); }
+static int c2_erase(const sly_flash_t* f, uint32_t off, size_t len) { (void)f; return f_erase(CHIP2 + off, len); }
+static int c2_program(const sly_flash_t* f, uint32_t off, const void* buf, size_t len) { (void)f; return f_program(CHIP2 + off, buf, len); }
+static const sly_flash_t chip2 = { .name = "chip2", .read = c2_read, .erase = c2_erase, .program = c2_program, .xip_base = SLY_NO_XIP };
+static const sly_flash_part_t two_chips[] = { { 0, CHIP2, &sim_flash_dev }, { CHIP2, SIM_FLASH_SIZE - CHIP2, &chip2 } };
+static const sly_flash_map_t two_chips_map = { two_chips, 2 };
+static const sly_flash_t mapped = SLY_FLASH_MAP("sim-flash + chip2", &two_chips_map, 0);
+#endif
+
 sly_platform_t sim_port = {
     .name = "sim", .target = "sim", .layout = &layout, .arch = SLY_ARCH_ARM,
     .trust = &sim_trust, .flash = &sim_flash_dev, .console = &sim_console, .wdt = &sim_wdt, .sys = &sim_sys,
@@ -338,6 +352,7 @@ void sim_reset(void) {
     sim_trust.keys = &keyring;
     sim_port.store = &floor_store;
     sim_port.layout = &layout;                      // one-stage unless a test asks (sim_two_stage)
+    sim_port.flash = &sim_flash_dev;
     sim_boot.stage1_slot = NULL;
     sim_trust.stage1_keys = NULL;
     sim_trust.revoke_keys = NULL;
@@ -381,3 +396,10 @@ sim_outcome_t sim_guard(void (*fn)(void* ctx), void* ctx) {
     sim.jmp = prev;
     return sim.outcome;
 }
+
+#if CONFIG_RUN_SLOT
+void sim_run_slot_mode(bool on) {
+    sim_port.layout = on ? &layout3 : &layout;
+    sim_port.flash = on ? &mapped : &sim_flash_dev;
+}
+#endif

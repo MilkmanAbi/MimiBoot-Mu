@@ -105,7 +105,9 @@ def cmake(cfg: Config, out: Path | None = None, info: dict | None = None) -> str
             n = s["name"].upper()
             names.append(s["name"])
             L += [f"set(SLYVIXEN_SLOT_{n}_ROLE {_cmake_str(s['role'])})",
-                  f"set(SLYVIXEN_SLOT_{n}_ADDRESS 0x{s['address']:08x})",
+                  # (one on the external flash has no address, only an offset in that chip)
+                  f"set(SLYVIXEN_SLOT_{n}_ADDRESS 0x{s['address']:08x})" if "address" in s else
+                  f"set(SLYVIXEN_SLOT_{n}_EXT_OFFSET 0x{s['device_offset']:x})",
                   f"set(SLYVIXEN_SLOT_{n}_SIZE {s['size']})",
                   f"set(SLYVIXEN_SLOT_{n}_LINK 0x{s['link_native']:08x})"]
             ld = out / f"app-slot-{s['name']}.ld" if out else None

@@ -7,7 +7,7 @@ with (ROOT/'tests/gen_signed.h').open('w') as f:subprocess.run([sys.executable,'
 sys.path.insert(0,str(ROOT/'tools'))
 from mu import kbuild
 KERNEL = kbuild.sources("boot", {"KERNEL_FULL"})
-src=list(KERNEL)+['client/sly_client.c','client/sly_ctl.c','tests/sim_port.c','tests/test_crypto.c','tests/test_kernel.c']
+src=list(KERNEL)+['drivers/flash/flash-map.c','client/sly_client.c','client/sly_ctl.c','tests/sim_port.c','tests/test_crypto.c','tests/test_kernel.c']
 exe=out/('slyvixen_tests.exe' if os.name=='nt' else 'slyvixen_tests')
 subprocess.run([cc,'-std=c11','-O1','-g','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-D_CRT_SECURE_NO_WARNINGS','-DCONFIG_ECDSA=1','-DCONFIG_SMP=1','-DCONFIG_ENCRYPTED_IMAGES=1','-DCONFIG_REVOKE=1','-DCONFIG_BOOT_RECORD=1','-DCONFIG_LMS=1','-DCONFIG_RUN_SLOT=1','-DSLY_SHA256_STATS','-I.','-Iinclude',*src,'-o',str(exe)],cwd=ROOT,check=True)
 subprocess.run([str(exe)],cwd=ROOT,check=True)

@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .layout import Layout, ROLE_AB, ROLE_GOLDEN, ROLE_STAGE1, plan, sector_groups
+from .layout import EXT_BASE, Layout, LayoutError, ROLE_AB, ROLE_GOLDEN, ROLE_RUN, ROLE_STAGE1, plan, sector_groups
 from .model import Config, parse_pin, parse_size
 
-ROLE_NAMES = {ROLE_AB: "A/B", ROLE_GOLDEN: "golden", 3: "aux", ROLE_STAGE1: "stage 1"}
+ROLE_NAMES = {ROLE_AB: "A/B", ROLE_GOLDEN: "golden", 3: "aux", ROLE_STAGE1: "stage 1", ROLE_RUN: "run"}
 # what stage 0 is built without (two-stage builds): it reads Slyvixen images and nothing else
 STAGE0_OFF = {"IMG_MCUBOOT": False, "IMG_RAW": False, "CONSOLE": False, "SHELL": False, "SHELL_DIAG": False,
               "RECV": False, "CFG_FILE": False, "CFG_SIGNED": False, "CONSOLE_AUTH": False, "GRUB": False,
@@ -216,7 +216,53 @@ def mcu_layout(cfg: Config, boot_bytes: int | None = None, s1_bytes: int | None 
         s1_bytes = stage1_bytes(cfg)
     return plan(flash, t.get("sectors"), boot_bytes, cfg.effective("LAYOUT") or "ab",
                 cfg.effective("AUX_SLOTS") or 0, bool(cfg.effective("CFG_FILE")), s1_bytes if two else 0,
-                data_bytes(cfg))
+                data_bytes(cfg), bool(cfg.effective("RUN_SLOT")), ext_flash(cfg)[0])
+
+
+def ext_flash(cfg: Config) -> tuple[int, list[tuple[int, int]]]:
+    """the external flash (EXT_FLASH): its size and pins (SCK, MOSI, MISO, CS, then the ones to hold high); 0 without one"""
+    if not cfg.effective("EXT_FLASH"):
+        return 0, []
+    board = cfg.t.board.get("spi_flash") or {}
+    size = str(cfg.effective("EXT_FLASH_SIZE") or board.get("size") or "").strip().upper()
+    pins = str(cfg.effective("EXT_FLASH_PINS") or board.get("pins") or "").replace(",", " ").split()
+    if not size:
+        raise LayoutError("how big is the external flash? set EXT_FLASH_SIZE (a W25Q64 is 8M)")
+    if len(pins) < 4:
+        raise LayoutError('where is the external flash? set EXT_FLASH_PINS to its SCK, MOSI, MISO and CS pins ("PA5 PA7 PA6 PA4")')
+    n = parse_size(size)
+    if not 64 * 1024 <= n <= 16 << 20 or n % 4096:
+        raise LayoutError(f"EXT_FLASH_SIZE {size}: 64K to 16M, in 4 KB sectors (bytes, not bits: a W25Q64 is 8M)")
+    try:
+        at = [parse_pin(p) for p in pins]
+    except ValueError as e:
+        raise LayoutError(f"EXT_FLASH_PINS: {e}") from None
+    if len(set(at)) != len(at):
+        raise LayoutError("EXT_FLASH_PINS names a pin twice")
+    if cfg.t.get("vendor") == "stm32":
+        jtag = {(0, 13): "SWDIO", (0, 14): "SWCLK"}
+        if cfg.t.family["gpio"]["kind"] == "f1":            # GPIOs only after a remap the bootloader doesn't do
+            jtag |= {(0, 15): "JTDI", (1, 3): "JTDO", (1, 4): "NJTRST"}
+        for p, name in zip(at, pins):
+            if p in jtag:
+                raise LayoutError(f"EXT_FLASH_PINS: {name} is the debug port's {jtag[p]}: take another pin")
+    used = {parse_pin(cfg.t.get(k)): k.upper() for k in ("tx", "rx") if cfg.t.get(k)}
+    for p, name in zip(at, pins):
+        if p in used:
+            raise LayoutError(f"EXT_FLASH_PINS: {name} is the console's {used[p]} pin")
+    return n, at
+
+
+def ext_macros(cfg: Config) -> list[str]:
+    size, pins = ext_flash(cfg)
+    if not size:
+        return []
+    out = [f"#define SLY_EXT_BASE 0x{EXT_BASE:x}u", f"#define SLY_EXT_SIZE 0x{size:x}u"]
+    for name, (port, pin) in zip(("SCK", "MOSI", "MISO", "CS"), pins):
+        out += [f"#define SLY_EXT_{name}_PORT {port}", f"#define SLY_EXT_{name}_PIN {pin}"]
+    if len(pins) > 4:
+        out.append("#define SLY_EXT_HIGH { " + ", ".join(f"{{ {a}, {b} }}" for a, b in pins[4:]) + " }")
+    return out
 
 
 def data_bytes(cfg: Config) -> int:
@@ -447,6 +493,7 @@ def mcu_header(cfg: Config, lay: Layout, loader_ram: int, overrides: dict | None
         lines += [f"#define SLY_FLOOR_OFF 0x{fr[0]:x}u", f"#define SLY_FLOOR_SIZE 0x{fr[1]:x}u",
                   f"#define SLY_FLOOR_ENTRY {entry}u", f"#define SLY_FLOOR_UNIT 0x{floor_unit(cfg, lay):x}u"]
     lines += VENDOR_MACROS[t.get("vendor")](cfg)
+    lines += ext_macros(cfg)
     lines += ["", "/* flash layout (offsets from SLY_FLASH_BASE) */", layout_init(lay), "", "#endif", ""]
     return "\n".join(lines)
 
@@ -458,7 +505,7 @@ def layout_init(lay: Layout) -> str:
     cfg = ",".join(reg(r) for r in lay.cfg) if lay.cfg else "{0,0},{0,0}"
     slots = ",".join(f'{{0x{s.offset:x},0x{s.size:x},{s.role},"{s.name}"}}' for s in lay.slots)
     return ("#define SLY_LAYOUT_INIT { \\\n"
-            f"  .flash_size=0x{lay.flash_size:x}, .sector_size=4096, .page_size=256, \\\n"
+            f"  .flash_size=0x{EXT_BASE + lay.ext_size if lay.ext_size else lay.flash_size:x}, .sector_size=4096, .page_size=256, \\\n"
             f"  .boot={reg(lay.boot)}, .log={{{log}}}, .cfg={{{cfg}}}, \\\n"
             f"  .n_slots={len(lay.slots)}, .slot={{{slots}}}, \\\n"
             f"  .data={{0x{lay.data.offset:x},0x{lay.data.size:x}}} }}")
@@ -494,6 +541,16 @@ SECTIONS {{
 """
 
 
+def _link_rows(slots, mh: int) -> list[str]:
+    return ["", "Link your firmware for a slot at:",
+            "  Slyvixen image (mbtool pack)   slot address + 0x1000   (vector table there)",
+            f"  Zephyr / MCUboot image         slot address + 0x{mh:x}    "
+            f"(imgtool --header-size 0x{mh:x}, CONFIG_ROM_START_OFFSET=0x{mh:x})",
+            "  raw .bin (FreeRTOS, bare)      slot address            (needs IMG_RAW)", "",
+            *(f"  slot {s['name']}: native 0x{s['link_native']:08x}  mcuboot 0x{s['link_mcuboot']:08x}  "
+              f"raw 0x{s['link_raw']:08x}  (max {s['max_native'] // 1024} KB native)" for s in slots)]
+
+
 def mcu_outputs(cfg: Config, lay: Layout, out: Path, loader_ram: int | None = None):
     """layout.json / layout.txt / zephyr overlay / app linker snippets / client recipe.
     loader_ram: how much RAM the bootloader takes (at the top of RAM)."""
@@ -501,8 +558,16 @@ def mcu_outputs(cfg: Config, lay: Layout, out: Path, loader_ram: int | None = No
     fb, rb = flash_base(cfg), ram_base(cfg)
     mh = mcuboot_hdr(cfg)
     slots = []
+    run = next((s for s in lay.slots if s.role == ROLE_RUN), None)
     for s in lay.slots:
         base = fb + s.offset
+        if run and s is not run:            # it runs from the run slot, whatever slot it is stored in
+            at = fb + run.offset
+            slots.append({"name": s.name, "role": ROLE_NAMES.get(s.role, "?"), "offset": s.offset, "size": s.size,
+                          "device": "ext" if s.offset >= EXT_BASE else "flash",
+                          **({"device_offset": s.offset - EXT_BASE} if s.offset >= EXT_BASE else {"address": base}),
+                          "link_native": at + NATIVE_HDR, "max_native": min(s.size, run.size) - NATIVE_HDR})
+            continue
         slots.append({"name": s.name, "role": ROLE_NAMES.get(s.role, "?"), "offset": s.offset, "size": s.size,
                       "address": base, "link_native": base + NATIVE_HDR, "link_mcuboot": base + mh,
                       "link_raw": base, "max_native": s.size - NATIVE_HDR})
@@ -515,13 +580,18 @@ def mcu_outputs(cfg: Config, lay: Layout, out: Path, loader_ram: int | None = No
            "log": [{"offset": r.offset, "size": r.size} for r in lay.log],
            "cfg": [{"offset": r.offset, "size": r.size} for r in lay.cfg], "slots": slots,
            "data": {"offset": lay.data.offset, "size": lay.data.size, "address": fb + lay.data.offset} if lay.data.size else None,
+           **({"ext_flash": {"size": lay.ext_size, "offset": EXT_BASE}} if lay.ext_size else {}),
+           **({"run": {"address": fb + run.offset, "size": run.size}} if run else {}),
            "notes": lay.notes}
     (out / "layout.json").write_text(json.dumps(doc, indent=2) + "\n")
     rows = [f"Slyvixen layout for {t.name} ({t.chip_name}, {lay.flash_size // 1024} KB flash at 0x{fb:08x})",
             "", f"  {'region':8} {'address':>12} {'size':>8}  role"]
     for r in sorted(lay.regions(), key=lambda r: r.offset):
         role = ROLE_NAMES.get(r.role, "") if r in lay.slots else "the app's own (DATA_SIZE)" if r is lay.data else ""
-        rows.append(f"  {r.name:8} 0x{fb + r.offset:08x} {r.size // 1024:>6} K  {role}")
+        if r.offset >= EXT_BASE:
+            rows.append(f"  {r.name:8} ext 0x{r.offset - EXT_BASE:06x} {r.size // 1024:>6} K  {role}")
+        else:
+            rows.append(f"  {r.name:8} 0x{fb + r.offset:08x} {r.size // 1024:>6} K  {role}")
     fr = floor_region(cfg, lay)
     if fr:
         what = "rollback floors + stage-1 records" if cfg.effective("TWO_STAGE") else "rollback floors"
@@ -529,15 +599,15 @@ def mcu_outputs(cfg: Config, lay: Layout, out: Path, loader_ram: int | None = No
         rows.append(f"  ({what}: 0x{fb + fr[0]:08x}, {fr[1] // 1024} K at the end of the boot region, {how})")
     if any(s.role == ROLE_STAGE1 for s in lay.slots):
         rows.append("  (two-stage: stage 0 is the boot region; s1a and s1b hold the bootloader's stage 1, never an app)")
-    slots = [s for s in slots if s["role"] != ROLE_NAMES[ROLE_STAGE1]]        # apps link for the others only
-    rows += ["", "Link your firmware for a slot at:",
-             "  Slyvixen image (mbtool pack)   slot address + 0x1000   (vector table there)",
-             f"  Zephyr / MCUboot image         slot address + 0x{mh:x}    "
-             f"(imgtool --header-size 0x{mh:x}, CONFIG_ROM_START_OFFSET=0x{mh:x})",
-             "  raw .bin (FreeRTOS, bare)      slot address            (needs IMG_RAW)", ""]
-    for s in slots:
-        rows.append(f"  slot {s['name']}: native 0x{s['link_native']:08x}  mcuboot 0x{s['link_mcuboot']:08x}  "
-                    f"raw 0x{s['link_raw']:08x}  (max {s['max_native'] // 1024} KB native)")
+    if run:
+        what = f"on the external flash ({lay.ext_size // 1024} KB, SPI; its offsets)" if lay.ext_size else "in the other slots"
+        rows.append(f"  (images are kept {what}, copied to the run slot and started there)")
+    slots = [s for s in slots if s["role"] not in (ROLE_NAMES[ROLE_STAGE1], ROLE_NAMES[ROLE_RUN])]   # apps link for the others only
+    if run:
+        rows += ["", f"Link every image for 0x{fb + run.offset + NATIVE_HDR:08x} (the run slot + 0x1000), whatever slot it goes to:",
+                 f"  up to {min(s['max_native'] for s in slots) // 1024} KB fits all of them", ""]
+    else:
+        rows += _link_rows(slots, mh)
     if resv:
         rows += ["", f"RAM: apps start at 0x{rb + resv:08x}; keep RAM[0x{rb:08x} : 0x{rb + resv:08x}] free "
                      f"({'vector table copy' if vector_mode(cfg) == 'remap' else 'vector relay word'}: this chip has no VTOR)"]
@@ -553,7 +623,7 @@ def mcu_outputs(cfg: Config, lay: Layout, out: Path, loader_ram: int | None = No
     for s in slots:
         (out / f"app-slot-{s['name']}.ld").write_text(
             f"/* Slyvixen: link a Slyvixen image for slot {s['name']} (mbtool pack --target {t.chip_name[:15]}) */\n"
-            f"MEMORY {{\n  FLASH (rx)  : ORIGIN = 0x{s['link_native']:08x}, LENGTH = 0x{s['size'] - NATIVE_HDR:x}\n"
+            f"MEMORY {{\n  FLASH (rx)  : ORIGIN = 0x{s['link_native']:08x}, LENGTH = 0x{s['max_native']:x}\n"
             f"  RAM   (rwx) : ORIGIN = 0x{rb + resv:08x}, LENGTH = 0x{ram - resv:x}\n}}\n")
     (out / "zephyr-partitions.overlay").write_text(zephyr_overlay(cfg, lay))
     (out / "client.txt").write_text(client_recipe(cfg, out))
@@ -615,7 +685,9 @@ def zephyr_overlay(cfg: Config, lay: Layout) -> str:
     parts = [("boot_partition", "slyvixen", lay.boot.offset, lay.boot.size)]
     names = {0: "slot0_partition", 1: "slot1_partition", 2: "slot2_partition"}
     for i, s in enumerate(lay.slots):
-        if s.role == ROLE_STAGE1:       # the bootloader's own copies: named, so nothing else lands there
+        if s.offset >= EXT_BASE:
+            continue                    # on the external flash: not in this partition table
+        if s.role in (ROLE_STAGE1, ROLE_RUN):       # the bootloader's own copies: named, so nothing else lands there
             parts.append((f"slyvixen_{s.name}_partition", f"slyvixen-{s.name}", s.offset, s.size))
         else:
             parts.append((names.get(i, f"slot{i}_partition"), f"image-{i}", s.offset, s.size))

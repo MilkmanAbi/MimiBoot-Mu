@@ -30,6 +30,24 @@
 #define REG16(a)        (*(volatile uint16_t*)(uintptr_t)(a))
 #define REG8(a)         (*(volatile uint8_t*)(uintptr_t)(a))
 
+/* The same accesses by name, for drivers that also run on a PC against a model of
+ * their hardware (tests/sim_*.c; -DSLY_HOST_SIM) */
+#ifdef SLY_HOST_SIM
+uint32_t sim_rd(uint32_t a, unsigned bits);
+void sim_wr(uint32_t a, uint32_t v, unsigned bits);
+#define RD32(a)         sim_rd((a), 32)
+#define RD16(a)         sim_rd((a), 16)
+#define WR32(a, v)      sim_wr((a), (v), 32)
+#define WR16(a, v)      sim_wr((a), (v), 16)
+#define WR8(a, v)       sim_wr((a), (v), 8)
+#else
+#define RD32(a)         REG32(a)
+#define RD16(a)         REG16(a)
+#define WR32(a, v)      (REG32(a) = (v))
+#define WR16(a, v)      (REG16(a) = (uint16_t)(v))
+#define WR8(a, v)       (REG8(a) = (uint8_t)(v))
+#endif
+
 /* Cortex-M system control (same on every M0/M0+/M3/M4/M7/M33) */
 #define SCB_ICSR        0xE000ED04u
 #define SCB_VTOR        0xE000ED08u

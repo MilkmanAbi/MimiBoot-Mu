@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build the full kernel under named feature profiles (-Werror) and smoke-boot each
 in the simulator; check that invalid combinations refuse to compile."""
-import os, shutil, subprocess, sys, tempfile
+import itertools, os, shutil, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,6 +56,8 @@ INVALID = {
     "encrypted-without-recv": dict(ENCRYPTED_IMAGES=1, RECV=0),
     "required-signature-without-any": {**OFF_ALL, "CONFIG_REQUIRE_SIGNATURE": 1},
     "os-hooks-without-handoff": dict(HANDOFF=0, OS_HOOKS=1),
+    "run-slot-with-mcuboot": dict(CONFIG_RUN_SLOT=1, IMG_MCUBOOT=1),
+    "ext-flash-without-run-slot": dict(CONFIG_EXT_FLASH=1),
 }
 
 
@@ -66,7 +69,7 @@ def build(name, feats, out, expect_ok=True):
     hdr = out / f"cfg_{name}.h"
     hdr.write_text("".join(f"#define {k if k.startswith('CONFIG_') else 'CONFIG_' + k} {v}\n" for k, v in feats.items()))
     exe = out / (f"profile_{name}" + (".exe" if os.name == "nt" else ""))
-    src = list(KERNEL) + ["tests/sim_port.c", "tests/test_profile.c"]
+    src = list(KERNEL) + ["drivers/flash/flash-map.c", "tests/sim_port.c", "tests/test_profile.c"]
     cmd = [compiler(), "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-misleading-indentation",
            "-D_CRT_SECURE_NO_WARNINGS", f'-DSLY_CONFIG_HEADER="{hdr.as_posix()}"', "-I.", "-Iinclude", *src, "-o", str(exe)]
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
@@ -79,22 +82,31 @@ def build(name, feats, out, expect_ok=True):
     return exe
 
 
+def profile(job):
+    """-> (did it pass, what to print)"""
+    name, feats, out = job
+    exe = build(name, feats, out)
+    if not exe:
+        return False, f"[{name}] BUILD FAILED"
+    r = subprocess.run([str(exe)], cwd=ROOT, capture_output=True, text=True)
+    last = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "(no output)"
+    return r.returncode == 0, f"[{name}] {last}" + ("\n" + r.stdout if r.returncode else "")
+
+
+def invalid(job):
+    name, feats, out = job
+    refused = build(name, feats, out, expect_ok=False)
+    return refused, f"[invalid {name}] {'refused (good)' if refused else 'COMPILED - consistency check missing'}"
+
+
 def main():
     out = Path(tempfile.mkdtemp(prefix="mu-profiles-"))
     bad = 0
-    for name, feats in PROFILES.items():
-        exe = build(name, feats, out)
-        if not exe:
-            print(f"[{name}] BUILD FAILED"); bad += 1; continue
-        r = subprocess.run([str(exe)], cwd=ROOT, capture_output=True, text=True)
-        last = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else "(no output)"
-        print(f"[{name}] {last}")
-        if r.returncode:
-            print(r.stdout); bad += 1
-    for name, feats in INVALID.items():
-        refused = build(name, feats, out, expect_ok=False)
-        print(f"[invalid {name}] {'refused (good)' if refused else 'COMPILED - consistency check missing'}")
-        bad += 0 if refused else 1
+    with ThreadPoolExecutor(max(1, min(4, (os.cpu_count() or 2) // 3))) as pool:
+        for ok, said in itertools.chain(pool.map(profile, [(n, f, out) for n, f in PROFILES.items()]),
+                                        pool.map(invalid, [(n, f, out) for n, f in INVALID.items()])):
+            print(said, flush=True)
+            bad += not ok
     shutil.rmtree(out, ignore_errors=True)
     print("profiles: " + ("PASS" if not bad else f"{bad} FAILED"))
     sys.exit(1 if bad else 0)

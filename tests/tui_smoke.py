@@ -8,6 +8,7 @@ import select
 import sys
 import tempfile
 import time
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,9 +53,10 @@ def session(cols: int) -> dict:
     key(DOWN)                           # Slots and updates (the board line comes first)
     key(b"\r")
     seen_menu = b"Updates must confirm" in screen
-    key(DOWN)                           # AUX_SLOTS (greyed out, still selectable)
-    key(DOWN)                           # AB_TRIAL
-    key(b" ")                           # toggle it on
+    key(b"/")                           # find the option by its name: its place in the menu may change
+    key(b"Updates must confirm")
+    key(b"\r")
+    key(b" ")                           # AB_TRIAL: toggle it on
     key(b"S")
     key(b"q", 1.0)
     pump(1.0)
@@ -79,8 +81,9 @@ def session(cols: int) -> dict:
 
 def main():
     results = {}
-    for cols in (120, 80):
-        results.update(session(cols))
+    with ProcessPoolExecutor(2) as pool:            # (a process each: a session forks)
+        for r in pool.map(session, (120, 80)):
+            results.update(r)
     for k, v in results.items():
         print(f"[{'PASS' if v else 'FAIL'}] {k}")
     sys.exit(0 if all(results.values()) else 1)

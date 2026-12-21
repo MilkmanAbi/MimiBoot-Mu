@@ -15,7 +15,9 @@ from .model import parse_sectors
 LOG_MIN = 2048          # a log copy: a sector header + records of 256 bytes
 CFG_MIN = 4096          # a config copy: 256-byte header + up to 3840 bytes of text
 SLOT_NAMES = ["a", "b", "g", "c", "d", "e"]
-ROLE_AB, ROLE_GOLDEN, ROLE_AUX, ROLE_STAGE1 = 1, 2, 3, 4
+ROLE_AB, ROLE_GOLDEN, ROLE_AUX, ROLE_STAGE1, ROLE_RUN = 1, 2, 3, 4, 5
+EXT_BASE = 0x1000000        # where an external flash's bytes are in the layout's offsets (flash-map.c)
+EXT_SECTOR = 4096
 MAX_SLOTS = 6               # SLY_MAX_SLOTS: the boot log has a record per slot
 
 
@@ -41,6 +43,7 @@ class Layout:
     slots: list
     data: Region
     notes: list = field(default_factory=list)
+    ext_size: int = 0           # the external flash: [EXT_BASE, EXT_BASE + ext_size) (0: none)
 
     def regions(self):
         yield self.boot
@@ -53,7 +56,15 @@ class Layout:
     def check(self):
         """No overlaps, everything sector aligned, everything inside flash."""
         bounds = {o for o, _ in self.sectors} | {self.flash_size}
-        regs = sorted(self.regions(), key=lambda r: r.offset)
+        ext = [r for r in self.regions() if r.offset >= EXT_BASE]
+        end = EXT_BASE
+        for r in sorted(ext, key=lambda r: r.offset):
+            if r.offset < end or r.offset % EXT_SECTOR or r.size % EXT_SECTOR or r.offset + r.size > EXT_BASE + self.ext_size:
+                raise LayoutError(f"{r.name} doesn't fit the external flash")
+            if r not in self.slots or r.role == ROLE_RUN:
+                raise LayoutError(f"{r.name} has to be in the chip's own flash")
+            end = r.offset + r.size
+        regs = sorted((r for r in self.regions() if r.offset < EXT_BASE), key=lambda r: r.offset)
         end = 0
         for r in regs:
             if r.offset < end:
@@ -66,12 +77,15 @@ class Layout:
 
 
 def plan(flash_size: int, sector_spec: str, boot_bytes: int, slots: str = "ab", aux: int = 0,
-         cfg_file: bool = False, stage1_bytes: int = 0, data_bytes: int = 0) -> Layout:
+         cfg_file: bool = False, stage1_bytes: int = 0, data_bytes: int = 0, run: bool = False, ext_size: int = 0) -> Layout:
     """stage1_bytes: two-stage builds, the size of each stage-1 copy (s1a, s1b).
     They sit after the log and config (small sectors go to those first) and
     come last in the slot table (A, B and golden keep their indexes).
     data_bytes: flash at the end kept for the app's own data (DATA_SIZE), whole
-    sectors; the slots share what's left."""
+    sectors; the slots share what's left.
+    run: one more slot, the last, where images are copied to run (RUN_SLOT).
+    ext_size: the other slots go to an external flash of that size (EXT_FLASH), and
+    the run slot gets all of what's left here."""
     sectors = [(o, s) for o, s in parse_sectors(sector_spec) if o < flash_size]
     if sum(s for _, s in sectors) != flash_size:
         raise LayoutError(f"sector map covers {sum(s for _, s in sectors)} bytes, flash is {flash_size}")
@@ -117,9 +131,14 @@ def plan(flash_size: int, sector_spec: str, boot_bytes: int, slots: str = "ab", 
         if slots != "ab+golden":
             raise LayoutError("aux slots need the ab+golden layout (slot 3+ follow golden)")
         roles += [ROLE_AUX] * aux
-    if len(roles) + len(stage1) > MAX_SLOTS:
-        raise LayoutError(f"{len(roles)} slots + 2 stage-1 copies: at most {MAX_SLOTS} in all")
+    if len(roles) + len(stage1) + run > MAX_SLOTS:
+        raise LayoutError(f"{len(roles)} slots + {'the run slot' if run else '2 stage-1 copies'}: at most {MAX_SLOTS} in all")
     rest = sectors[cur:]
+    app_roles, on_ext = roles, []
+    if run and ext_size:
+        roles = [ROLE_RUN]
+    elif run:
+        roles = [*roles, ROLE_RUN]
     n = len(roles)
     if len(rest) < n:
         raise LayoutError(f"{len(rest)} sectors left for {n} slots: shrink the bootloader or use fewer slots")
@@ -158,12 +177,23 @@ def plan(flash_size: int, sector_spec: str, boot_bytes: int, slots: str = "ab", 
     for k, (a, b) in enumerate(best):
         off = rest[a][0]
         size = sum(s for _, s in rest[a:b])
-        slot_regions.append(Region(SLOT_NAMES[k], off, size, roles[k]))
-    sizes = [r.size for r in slot_regions]
+        slot_regions.append(Region("run" if roles[k] == ROLE_RUN else SLOT_NAMES[k], off, size, roles[k]))
+    if run and ext_size:
+        # every slot as big as what can run, if there is room for that; RAM images may be bigger, so share all of it
+        each = ext_size // len(app_roles) // EXT_SECTOR * EXT_SECTOR
+        if each < 2 * EXT_SECTOR:
+            raise LayoutError(f"{ext_size} bytes of external flash are too few for {len(app_roles)} slots")
+        on_ext = [Region(SLOT_NAMES[k], EXT_BASE + k * each, each, role) for k, role in enumerate(app_roles)]
+        slot_regions = on_ext + slot_regions
+        if each < slot_regions[-1].size:
+            notes.append(f"the external slots ({each // 1024} KB) are smaller than the run slot: images up to {(each - 4096) // 1024} KB")
+        else:
+            notes.append(f"images that run from flash: up to {(slot_regions[-1].size - 4096) // 1024} KB (the run slot)")
+    sizes = [r.size for r in slot_regions] if not on_ext else [slot_regions[-1].size]
     if len(set(sizes)) > 1:
         notes.append("slot sizes differ (" + ", ".join(f"{r.name}={r.size // 1024}K" for r in slot_regions) +
                      f"): keep images under {min(sizes) // 1024} KB to fit any slot")
-    lay = Layout(flash_size, sectors_all if data.size else sectors, boot, log, cfg, slot_regions + stage1, data, notes)
+    lay = Layout(flash_size, sectors_all if data.size else sectors, boot, log, cfg, slot_regions + stage1, data, notes, ext_size)
     lay.check()
     return lay
 

@@ -1,4 +1,4 @@
-# Flash: on-chip controllers, and parallel NOR
+# Flash: on-chip controllers, parallel and SPI NOR, several chips as one
 boot-$(CONFIG_SOC_STM32)   += stm32-flash.c
 stage0-$(CONFIG_SOC_STM32) += stm32-flash.c
 client-$(CONFIG_SOC_STM32) += stm32-flash.c
@@ -14,3 +14,6 @@ client-$(CONFIG_SOC_SAMD) += samd-nvmctrl.c
 boot-$(CONFIG_KERNEL_MICRO) += avr-spm.c
 
 boot-$(CONFIG_DRIVER_CFI_INTEL) += cfi-intel.c
+
+boot-$(CONFIG_EXT_FLASH)   += flash-map.c spi-nor.c
+client-$(CONFIG_EXT_FLASH) += flash-map.c spi-nor.c

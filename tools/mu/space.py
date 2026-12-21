@@ -101,7 +101,9 @@ def report(cfg: Config, out: Path, info: dict) -> dict:
         regs += [(s["name"], s["offset"], s["size"], s["role"]) for s in L["slots"]]
         if (L.get("data") or {}).get("size"):
             regs.append(("data", L["data"]["offset"], L["data"]["size"], "the app's own (DATA_SIZE)"))
-        d["regions"] = [{"name": n, "address": fb + o, "size": s, "role": r} for n, o, s, r in sorted(regs, key=lambda x: x[1])]
+        ext = (L.get("ext_flash") or {}).get("offset")
+        d["regions"] = [{"name": n, "address": fb + o if ext is None or o < ext else o - ext, "size": s,
+                         "role": r if ext is None or o < ext else f"{r}, external flash"} for n, o, s, r in sorted(regs, key=lambda x: x[1])]
         d["flash_size"] = L["flash_size"]
     # what switching things off would save (measured on a reference board)
     ref = feature_sizes.load().get(cfg.t.build)

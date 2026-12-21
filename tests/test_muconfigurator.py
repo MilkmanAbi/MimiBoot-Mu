@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """MuConfigurator: model, dependencies, .config round trip, layouts, generated headers,
 the TUI state machine. --build-all also compiles every board's default config."""
+import json
 import os
 import shutil
 import subprocess
@@ -664,6 +665,52 @@ def build_variants():
     return len(bad) + bad_lms
 
 
+# one board per chip family: its size and pins for an external flash ("": the board has one)
+EXT = {"xiao-nrf52840": "", "nrf52840dk": "", "nrf52dk": "P0.03 P0.04 P0.28 P0.29", "microbit": "P0.23 P0.21 P0.22 P0.16",
+       "feather-m0": "PA17 PA18 PA16 PA20", "feather-m4": "PA17 PB23 PB22 PA14 PA15", "nucleo-f072rb": "PA5 PA7 PA6 PA4",
+       "nucleo-f103rb": "PA5 PA7 PA6 PB6 PB7 PB8", "nucleo-f303re": "PB3 PB5 PB4 PA4", "nucleo-f411re": "PB3 PB5 PB4 PA4",
+       "nucleo-f746zg": "PA5 PB5 PA6 PD14", "nucleo-g0b1re": "PB3 PB5 PB4 PB0", "nucleo-g431rb": "PA5 PA7 PA6 PB6",
+       "nucleo-l476rg": "PB3 PB5 PB4 PA4"}
+
+
+def _build_ext(job) -> tuple[str, bool]:
+    """a board with its slots on an SPI flash, and the client library an app on it would link"""
+    from mu import build as mubuild
+    name, pins, out = job
+    cfg = Config(Db(), name)
+    for k, v in (("RUN_SLOT", True), ("EXT_FLASH", True), *((("EXT_FLASH_SIZE", "4M"), ("EXT_FLASH_PINS", pins)) if pins else ())):
+        cfg.set(k, v)
+    dest = Path(out) / f"{name}-ext"
+    try:
+        info = mubuild.build(cfg, dest, log=lambda *a: None)
+        lay = json.loads((dest / "layout.json").read_text())
+        run = lay["run"]["address"] + 0x1000
+        if any(s["link_native"] != run for s in lay["slots"]) or any(s["device"] != "ext" for s in lay["slots"] if s["name"] != "run"):
+            return f"  {name:20} ext-flash FAILED: layout {lay['slots']}", True
+        gcc = mubuild.arm_gcc()
+        r = subprocess.run([gcc, f"-mcpu={cfg.t.get('cpu')}", "-mthumb", "-Os", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
+                            "-ffreestanding", "-DSLY_CM_CLIENT", *(["-fno-delete-null-pointer-checks"] if gen.flash_base(cfg) == 0 else []),
+                            f'-DSLY_CONFIG_HEADER="{(dest / "slyvixen_config.h").as_posix()}"', "-I.", "-Iinclude", "-nostartfiles",
+                            "--specs=nosys.specs", "-Wl,--gc-sections,-e,sly_client_init", *gen.client_sources(cfg), "-o", str(dest / "client.elf")],
+                           cwd=ROOT, capture_output=True, text=True)
+        if r.returncode:
+            return f"  {name:20} ext-flash FAILED: client library: {r.stderr[-600:]}", True
+        return f"  {name:20} ext-flash {info['flash_used']:6} / {info['flash_region']} bytes", False
+    except Exception as e:      # noqa: BLE001
+        return f"  {name:20} ext-flash FAILED: {str(e).splitlines()[-1] if str(e) else traceback.format_exc()}", True
+
+
+def build_ext() -> int:
+    out = tempfile.mkdtemp(prefix="mu-ext-")
+    failed = 0
+    for line, bad in _each_board(_build_ext, [(n, p, out) for n, p in EXT.items()]):
+        print(line, flush=True)
+        failed += bad
+    shutil.rmtree(out, ignore_errors=True)
+    print(f"build-ext: {len(EXT) - failed} built, {failed} failed")
+    return failed
+
+
 def lms_two_stage(db, out: Path) -> int:
     """Two-stage builds whose stage 0 checks stage 1 with LMS (the stage-1 copies signed with an
     LMS key by the build), with and without Ed25519 in the build"""
@@ -702,6 +749,8 @@ if __name__ == "__main__":
     rc = main()
     if "--build-all" in sys.argv:
         rc += build_all()
+    if "--build-ext" in sys.argv:
+        rc += build_ext()
     if "--build-variants" in sys.argv:
         rc += build_variants()
     sys.exit(1 if rc else 0)

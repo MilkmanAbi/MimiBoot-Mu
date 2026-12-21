@@ -3141,6 +3141,17 @@ static void test_run_slot_trouble(void) {
     CHECK(log_now().slot[SLY_SLOT_B].state != SLY_ST_BAD && boot() == SLY_SLOT_B, "flash writable again: b");
 }
 
+static void test_flash_map(void) {
+    printf("flash map: two chips, one address space\n");
+    sim_reset();
+    sim_run_slot_mode(true);
+    uint8_t b[512];
+    CHECK(sly_flash_read(&sim_port, 0x080000 - 256, b, 512) == SLY_E_BADARG, "a read from one chip into the next: refused");
+    CHECK(sly_flash_read(&sim_port, 0x080000 - 512, b, 512) == SLY_OK && sly_flash_read(&sim_port, 0x080000, b, 512) == SLY_OK, "up to the seam, and from it");
+    CHECK(sly_flash_read(&sim_port, SIM_FLASH_SIZE - 4, b, 8) == SLY_E_BADARG && sly_flash_read(&sim_port, 0xFFFFFFF0u, b, 32) == SLY_E_BADARG, "past the end");
+    CHECK(sly_flash_erase(&sim_port, 0x07F000, 0x2000) == SLY_E_BADARG && sly_flash_program(&sim_port, 0x07FF00, b, 512) == SLY_E_BADARG, "erase and program too");
+}
+
 static void test_run_slot_rules(void) {
     printf("run slot: nobody else's to write, boot or name\n");
     run_good_a();
@@ -3215,6 +3226,7 @@ int main(int argc, char** argv) {
     test_log_oddities();
     test_console_checks();
     test_builtin_entries();
+    test_flash_map();
     test_run_slot();
     test_run_slot_trouble();
     test_run_slot_rules();

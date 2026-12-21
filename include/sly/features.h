@@ -66,6 +66,9 @@
 #define CONFIG_TRIAL_WATCHDOG  1   /* arm the watchdog for trial boots */
 #endif
 
+#ifndef CONFIG_EXT_FLASH
+#define CONFIG_EXT_FLASH       0   /* the slots on an external SPI flash (drivers/flash/spi-nor.c), next to a run slot */
+#endif
 #ifndef CONFIG_RUN_SLOT
 #define CONFIG_RUN_SLOT        0   /* images run from one place, copied there from their slot (SLY_ROLE_RUN) */
 #endif
@@ -211,6 +214,9 @@
 #endif
 #if CONFIG_RUN_SLOT && (!CONFIG_IMG_NATIVE || CONFIG_IMG_MCUBOOT || CONFIG_IMG_RAW)
 #error "CONFIG_RUN_SLOT takes Slyvixen images only (CONFIG_IMG_NATIVE, not _MCUBOOT or _RAW)"
+#endif
+#if CONFIG_EXT_FLASH && !CONFIG_RUN_SLOT
+#error "CONFIG_EXT_FLASH needs CONFIG_RUN_SLOT: the CPU can't run images from an SPI flash"
 #endif
 #if CONFIG_RUN_SLOT && CONFIG_TWO_STAGE
 #error "CONFIG_RUN_SLOT and CONFIG_TWO_STAGE don't work together yet"

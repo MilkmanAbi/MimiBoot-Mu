@@ -30,7 +30,7 @@ SIZE_RE = re.compile(r"^\s*(\d+)\s*([KM]?)\s*$", re.I)
 # they never become C macros.
 TOOL_ONLY = {"LAYOUT", "AUX_SLOTS", "KEYS", "REVOKE_KEYS", "ENC_KEY", "UNLOCK_KEYS", "BOOT_SIZE", "STAGE1_SIZE",
              "STAGE1_VERSION", "STAGE1_SECURITY", "S1_KEYS", "STAGE1_SIGN_KEY", "OUTPUT_DIR", "EXPORT_SOURCE",
-             "DATA_SIZE", "LTO"}
+             "DATA_SIZE", "LTO", "EXT_FLASH_SIZE", "EXT_FLASH_PINS"}
 
 # The top-level menus: Kconfig menus have no ids or help text, so they live here
 # (a menu not listed gets an id from its title and no help).
@@ -733,6 +733,18 @@ class Config:
             if e("CONSOLE_AUTH") and not e("UNLOCK_KEYS"):
                 out.append(("warn", "console unlock uses the image signing keys: a separate UNLOCK_KEYS file keeps "
                                     "the image key off the bench"))
+            if e("EXT_FLASH"):
+                from .gen import ext_flash
+                from .layout import LayoutError
+                try:
+                    ext_flash(self)
+                except (LayoutError, ValueError) as ex:
+                    out.append(("error", str(ex)))
+                if e("ENCRYPTED_IMAGES"):
+                    out.append(("warn", "encrypted uploads are stored decrypted, and the external flash can be read with a probe"))
+                if not e("REQUIRE_SIGNATURE"):
+                    out.append(("warn", "images on the external flash can be changed by anyone with a probe: "
+                                        "'Refuse unsigned images' (REQUIRE_SIGNATURE) stops changed ones from running"))
             if e("TWO_STAGE"):
                 slots = {"single": 1, "ab": 2, "ab+golden": 3}.get(e("LAYOUT") or "ab", 2) + int(e("AUX_SLOTS") or 0)
                 if slots + 2 > 6:
