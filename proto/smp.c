@@ -344,6 +344,7 @@ static int update_slot(const sly_platform_t* p, const sly_bcl_t* log) {
 static bool slot_ok_for_writes(const sly_platform_t* p, int slot) {
     if (slot < 0 || slot >= p->layout->n_slots) return false;
     if (sly_slot_role(p, slot) == SLY_ROLE_GOLDEN) return false;            // no "force" in mcumgr
+    if (sly_slot_role(p, slot) == SLY_ROLE_RUN) return false;               // the bootloader's to fill
     if (p->boot->stage1_slot && p->boot->stage1_slot() == slot) return false;         // the bootloader running now
     return true;
 }
@@ -573,7 +574,7 @@ static int image_state(const sly_platform_t* p, sly_bcl_t* log, const req_t* q, 
     if (q->hash_n != 32) return IE_INVALID_HASH;
     static sly_slot_info_t in;
     for (int i = 0; i < p->layout->n_slots; i++) {
-        if (sly_slot_role(p, i) == SLY_ROLE_STAGE1 || sly_image_read_header(p, i, &in) != SLY_OK ||
+        if (!sly_slot_is_app(p, i) || sly_image_read_header(p, i, &in) != SLY_OK ||
             memcmp(in.hdr.sha256, q->hash, 32))
             continue;
         sly_bcl_rec_t r = log->cur;

@@ -31,6 +31,8 @@
 #define SLY_ROLE_GOLDEN  2
 #define SLY_ROLE_AUX     3
 #define SLY_ROLE_STAGE1  4   /* two-stage builds: a copy of the bootloader's stage 1 (never booted as an app) */
+#define SLY_ROLE_RUN     5   /* CONFIG_RUN_SLOT: where images run. Not one to choose: the bootloader copies the
+                               chosen slot's image here (the slots may be on a flash the CPU can't run from) */
 
 typedef struct {
     uint32_t offset, size;

@@ -27,6 +27,8 @@ PROFILES = {
     "verify-once": dict(**NO_TRIAL, CONFIG_BOOT_VERIFY=1, CONFIG_MENU_SECS=3),
     "verify-never": dict(**NO_TRIAL, CONFIG_BOOT_VERIFY=2),
     "verify-once+mcuboot": dict(**NO_TRIAL, CONFIG_BOOT_VERIFY=1, IMG_MCUBOOT=1),
+    "run-slot": dict(CONFIG_RUN_SLOT=1),
+    "run-slot+verify-once": dict(**NO_TRIAL, CONFIG_RUN_SLOT=1, CONFIG_BOOT_VERIFY=1),
     "smp": dict(SMP=1, IMG_MCUBOOT=1),
     "smp-small-buffer": dict(SMP=1, CONFIG_SMP_BUF=256, SHELL_DIAG=0),
     "two-stage+smp": dict(TWO_STAGE=1, SMP=1),

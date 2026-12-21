@@ -267,8 +267,8 @@ static int parse_legacy(const sly_platform_t *p, const char *text, size_t len, s
                 note(line, "no such slot", err, errcap, &c->errors);
                 continue;
             }
-            if (sl != SLY_SLOT_AB && sly_slot_role(p, sl) == SLY_ROLE_STAGE1) {
-                note(line, "a stage-1 slot holds the bootloader, not an image to boot", err, errcap, &c->errors);
+            if (sl != SLY_SLOT_AB && !sly_slot_is_app(p, sl)) {
+                note(line, "that slot is the bootloader's own, not an image to boot", err, errcap, &c->errors);
                 continue;
             }
             cur->slot = (uint8_t)sl;

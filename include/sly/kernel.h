@@ -86,6 +86,17 @@ int  sly_enc_unwrap(sly_aes_t* a, const uint8_t* env, size_t n, const uint8_t pr
 const char* sly_slot_name(const sly_platform_t* p, int slot);            /* "a" "b" "g" "c" ... */
 int  sly_slot_parse(const sly_platform_t* p, const char* s);             /* name -> index, -1 */
 int  sly_slot_role(const sly_platform_t* p, int slot);
+/* the slot images are copied to and run from (SLY_ROLE_RUN), or -1: they run where they are */
+#if CONFIG_RUN_SLOT
+int  sly_run_slot(const sly_platform_t* p);
+#else
+static inline int sly_run_slot(const sly_platform_t* p) { (void)p; return -1; }
+#endif
+/* a slot people and apps may choose: not the bootloader's own (a stage-1 copy, the run slot) */
+static inline bool sly_slot_is_app(const sly_platform_t* p, int slot) {
+    int r = sly_slot_role(p, slot);
+    return r != SLY_ROLE_NONE && r != SLY_ROLE_STAGE1 && r != SLY_ROLE_RUN;
+}
 
 /* What a slot holds. Foreign formats are described with a synthesized
  * sly_image_hdr_t (name, version, sha256 = the format's own digest, payload =

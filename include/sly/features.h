@@ -66,6 +66,10 @@
 #define CONFIG_TRIAL_WATCHDOG  1   /* arm the watchdog for trial boots */
 #endif
 
+#ifndef CONFIG_RUN_SLOT
+#define CONFIG_RUN_SLOT        0   /* images run from one place, copied there from their slot (SLY_ROLE_RUN) */
+#endif
+
 /* ---- image formats a slot may hold ------------------------------------------ */
 #ifndef CONFIG_IMG_NATIVE
 #define CONFIG_IMG_NATIVE      1   /* Slyvixen "MIMG" header (mbtool pack) */
@@ -204,6 +208,12 @@
 #endif
 #if CONFIG_TWO_STAGE && !CONFIG_IMG_NATIVE
 #error "CONFIG_TWO_STAGE needs CONFIG_IMG_NATIVE: stage-1 copies are Slyvixen images"
+#endif
+#if CONFIG_RUN_SLOT && (!CONFIG_IMG_NATIVE || CONFIG_IMG_MCUBOOT || CONFIG_IMG_RAW)
+#error "CONFIG_RUN_SLOT takes Slyvixen images only (CONFIG_IMG_NATIVE, not _MCUBOOT or _RAW)"
+#endif
+#if CONFIG_RUN_SLOT && CONFIG_TWO_STAGE
+#error "CONFIG_RUN_SLOT and CONFIG_TWO_STAGE don't work together yet"
 #endif
 #if CONFIG_CFG_SIGNED && (!CONFIG_CFG_FILE || !CONFIG_SIGNATURES)
 #error "CONFIG_CFG_SIGNED needs CONFIG_CFG_FILE and CONFIG_SIGNATURES"

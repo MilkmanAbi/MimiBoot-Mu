@@ -137,8 +137,8 @@ static void cmd_entries(const sly_platform_t* p, const sly_config_t* cfg) {
 
 static void cmd_info(const sly_platform_t* p, const sly_bcl_t* log, sly_slot_info_t* info, int i) {
     const sly_slot_def_t* r = &p->layout->slot[i];
-    static const char* roles[] = { "-", "A/B", "golden", "aux", "stage 1" };
-    sly_printf(p, "slot %s (%s): flash 0x%06lx, %lu KB\n", sly_slot_name(p, i), roles[r->role <= SLY_ROLE_STAGE1 ? r->role : 0],
+    static const char* roles[] = { "-", "A/B", "golden", "aux", "stage 1", "run" };
+    sly_printf(p, "slot %s (%s): flash 0x%06lx, %lu KB\n", sly_slot_name(p, i), roles[r->role <= SLY_ROLE_RUN ? r->role : 0],
               (unsigned long)r->offset,
               (unsigned long)(r->size / 1024));
     if (!info[i].header_ok) { put(p, "  no valid image header\n"); return; }
@@ -828,6 +828,10 @@ static bool shell(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, sl
         }
         if (slot >= 0 && p->boot->stage1_slot && p->boot->stage1_slot() == slot && (!strcmp(cmd, "recv") || !strcmp(cmd, "erase"))) {
             sly_printf(p, "%s is the stage 1 running now: update the other copy\n", sly_slot_name(p, slot));
+            continue;
+        }
+        if (slot >= 0 && sly_slot_role(p, slot) == SLY_ROLE_RUN && strcmp(cmd, "info") && strcmp(cmd, "verify")) {
+            sly_printf(p, "%s is where images run, a copy of the slot that booted: info and verify only\n", sly_slot_name(p, slot));
             continue;
         }
         refresh_headers(p, info);

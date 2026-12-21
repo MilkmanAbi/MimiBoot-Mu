@@ -23,6 +23,14 @@ int sly_slot_role(const sly_platform_t* p, int slot) {
     return slot >= 0 && slot < p->layout->n_slots ? p->layout->slot[slot].role : SLY_ROLE_NONE;
 }
 
+#if CONFIG_RUN_SLOT
+int sly_run_slot(const sly_platform_t* p) {
+    for (int i = p->layout->n_slots - 1; i >= 0; i--)
+        if (p->layout->slot[i].role == SLY_ROLE_RUN) return i;
+    return -1;
+}
+#endif
+
 int sly_slot_parse(const sly_platform_t* p, const char* s) {
     if (!s || !*s) return -1;
     for (int i = 0; i < p->layout->n_slots; i++) {
@@ -47,6 +55,13 @@ int sly_image_check_header(const sly_platform_t* p, const sly_image_hdr_t* h, ui
     if (sly_crc32(0, h, offsetof(sly_image_hdr_t, hdr_crc)) != h->hdr_crc) return SLY_E_CORRUPT;
     if (h->payload_offset < sizeof(*h) || h->payload_offset % p->layout->sector_size) return SLY_E_CORRUPT;
     if (h->payload_size == 0 || h->payload_offset > room || h->payload_size > room - h->payload_offset) return SLY_E_CORRUPT;
+#if CONFIG_RUN_SLOT
+    // it has to fit where it will run as well, and be laid out as uploads are (that is how it is copied)
+    int run = sly_run_slot(p);
+    if (run >= 0 && h->load_type == SLY_LOAD_CHAIN &&
+        (h->payload_offset != SLY_IMG_PAYLOAD_OFF || h->payload_size > p->layout->slot[run].size - SLY_IMG_PAYLOAD_OFF))
+        return SLY_E_CORRUPT;
+#endif
     return SLY_OK;
 }
 
@@ -122,6 +137,7 @@ volatile uint8_t sly_checking_slot = SLY_SLOT_NONE;
 int sly_stage1_accepts(const sly_platform_t* p, int slot, const sly_image_hdr_t* h) {
     if (slot < 0 || slot >= p->layout->n_slots) return SLY_E_BADARG;
     bool s1 = (h->flags & SLY_IMG_F_STAGE1) != 0;
+    if (sly_slot_role(p, slot) == SLY_ROLE_RUN) return SLY_E_REFUSED;          // the bootloader's to fill
     if (sly_slot_role(p, slot) != SLY_ROLE_STAGE1) return s1 ? SLY_E_REFUSED : SLY_OK;
     if (!s1 || h->load_type != SLY_LOAD_CHAIN) return SLY_E_REFUSED;
     if (strncmp(h->target, p->target, sizeof(h->target))) return SLY_E_UNSUPP;

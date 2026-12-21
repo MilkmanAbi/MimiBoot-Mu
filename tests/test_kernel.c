@@ -1916,7 +1916,7 @@ static void test_two_stage(void) {
     sly_config_t cfg;
     const char* text = "default x\nentry x\n slot s1b\n";
     sly_config_parse(&sim_port, text, strlen(text), &cfg, err, sizeof(err));
-    CHECK(cfg.errors && strstr(err, "stage-1 slot"), "a config entry can't name a stage-1 slot (%s)", err);
+    CHECK(cfg.errors && strstr(err, "bootloader's own"), "a config entry can't name a stage-1 slot (%s)", err);
     sim_two_stage(false, NULL);
 }
 
@@ -3027,6 +3027,144 @@ static void test_builtin_entries(void) {
     CHECK(boot() == SLY_SLOT_GOLDEN, "an ordinary boot still falls back to golden");
 }
 
+// ---- CONFIG_RUN_SLOT: the slots are on a chip the CPU can't run from ----------------------------
+#define RUN 3
+#define CHIP 0x080000u, 0x170000u       /* where slots a, b, g are */
+static void run_good_a(void) {
+    sim_reset();
+    sim_run_slot_mode(true);
+    install_raw(SLY_SLOT_A, "app", SLY_VERSION(1, 0, 0), 1, 1, 50000);
+    boot();
+    sim.self_slot = RUN;                // the app looks at its PC: it is in the run slot
+    sim_guard(confirm_fn, NULL);
+    boot();
+}
+
+static int client_self(void) { sly_client_init(&sim_port); return sly_client_other_slot() == SLY_SLOT_A ? SLY_SLOT_B : SLY_SLOT_A; }
+
+static void test_run_slot(void) {
+    printf("run slot: images are copied to where they can run, and run there\n");
+    sim_reset();
+    sim_run_slot_mode(true);
+    install_raw(SLY_SLOT_A, "app", SLY_VERSION(1, 0, 0), 1, 1, 50000);
+    CHECK(boot() == SLY_SLOT_A && sim.booted_off == 0x020000 && !sim.ran_garbage, "a is copied and starts in the run slot");
+    sim.self_slot = RUN;
+    CHECK(client_self() == SLY_SLOT_A, "the app knows it is slot a's");
+    sim_guard(confirm_fn, NULL);
+    CHECK(log_now().slot[SLY_SLOT_A].state == SLY_ST_GOOD && log_now().active == SLY_SLOT_A, "confirmed");
+    boot();                             // (the log and the floor hear of the confirm)
+    uint32_t er = sim.erases, pr = sim.programs;
+    int again = boot();
+    CHECK(again == SLY_SLOT_A && sim.erases == er && sim.programs == pr, "again: nothing to copy (%d, %u erases, %u writes)", again,
+          (unsigned)(sim.erases - er), (unsigned)(sim.programs - pr));
+    sim.read_fail_off = 0x080000 + SLY_IMG_PAYLOAD_OFF;
+    sim.read_fail_len = 0x50000;
+    CHECK(boot() == SLY_SLOT_A, "... nor to read, beyond the headers");
+    sim.read_fail_len = 0;
+
+    // an update: tried, not confirmed, rolled back; three copies of it cost one copy
+    install_raw(SLY_SLOT_B, "next", SLY_VERSION(1, 1, 0), 1, 8, 20000);
+    er = sim.erases;
+    CHECK(boot() == SLY_SLOT_B && !sim.ran_garbage && client_self() == SLY_SLOT_B, "the update runs, and knows it is b's");
+    uint32_t one = sim.erases - er;
+    for (int i = 1; i < CONFIG_TRIES; i++) CHECK(boot() == SLY_SLOT_B, "trial %d", i + 1);
+    CHECK(sim.erases - er == one, "copied once");
+    CHECK(boot() == SLY_SLOT_A && !sim.ran_garbage, "rolled back: a is copied again and runs");
+
+    // the update goes on with an app in charge
+    run_good_a();
+    uint32_t size = make_payload(42, 30000);
+    sly_image_hdr_t h = make_header("ota", SLY_VERSION(1, 1, 0), 1, size, 0);
+    sim_guard(install_fn, &h);
+    CHECK(boot() == SLY_SLOT_B, "installed by the app into b, on the other chip");
+    sim_guard(confirm_fn, NULL);
+    CHECK(log_now().active == SLY_SLOT_B && log_now().slot[SLY_SLOT_B].state == SLY_ST_GOOD, "and confirmed");
+}
+
+static void test_run_slot_trouble(void) {
+    printf("run slot: power cuts, damage, a chip that doesn't answer\n");
+    // the power fails at every erase and write of an update's first boot
+    run_good_a();
+    install_raw(SLY_SLOT_B, "next", SLY_VERSION(1, 1, 0), 1, 8, 20000);
+    memcpy(flash_was, sim_flash, sizeof flash_was);
+    sim_t sim_was = sim;
+    uint32_t n = 1, free_cuts = 0;
+    for (;; n++) {
+        memcpy(sim_flash, flash_was, sizeof flash_was);
+        sim = sim_was;
+        sim.ops = 0;
+        sim.cut_at = n;
+        if (sim_power_on() != SIM_POWERCUT) break;
+        sim.cut_at = 0;
+        int got = boot();
+        sly_bcl_rec_t l = log_now();
+        bool ok = got == SLY_SLOT_B && !sim.ran_garbage && l.slot[SLY_SLOT_A].state == SLY_ST_GOOD && slot_intact(SLY_SLOT_A);
+        CHECK(ok, "power cut at write %u: then b (%d)", (unsigned)n, got);
+        free_cuts += l.slot[SLY_SLOT_B].tries_left == CONFIG_TRIES - 1;
+        if (!ok) break;
+    }
+    CHECK(n > 80 && free_cuts >= n - 2, "%u cuts, %u of them cost the update no try", (unsigned)n - 1, (unsigned)free_cuts);
+
+    // any one access fails
+    run_good_a();
+    each_failure("run slot, a good", SLY_SLOT_A, SLY_ST_GOOD, SLY_ST_EMPTY);
+    install_raw(SLY_SLOT_B, "next", SLY_VERSION(1, 1, 0), 1, 8, 20000);
+    each_failure("run slot, update waiting", SLY_SLOT_B, SLY_ST_GOOD, SLY_ST_TRIAL);
+    CHECK(!sim.ran_garbage, "never a bad copy");
+
+    // damage: of the copy (made again), of the update on the chip (refused, a runs on)
+    run_good_a();
+    sim_flash[0x020000 + SLY_IMG_PAYLOAD_OFF + 100] ^= 1;
+    CHECK(boot() == SLY_SLOT_A && !sim.ran_garbage && log_now().slot[SLY_SLOT_A].state == SLY_ST_GOOD, "copy damaged: made again");
+    install_raw(SLY_SLOT_B, "next", SLY_VERSION(1, 1, 0), 1, 8, 20000);
+    sim_flash[sim_port.layout->slot[SLY_SLOT_B].offset + SLY_IMG_PAYLOAD_OFF + 9] ^= 1;
+    uint32_t er = sim.erases;
+    CHECK(boot() == SLY_SLOT_A && log_now().slot[SLY_SLOT_B].bad_reason == SLY_BAD_HASH && sim.erases == er, "update damaged: never copied");
+
+    // the chip is gone: the image in the run slot is still the confirmed one
+    const uint32_t chip[2] = { CHIP };
+    sim.read_fail_off = chip[0];
+    sim.read_fail_len = chip[1];
+    CHECK(boot() == SLY_SLOT_A && !sim.ran_garbage, "no answer from the chip: a runs from its copy");
+    CHECK(log_now().slot[SLY_SLOT_A].state == SLY_ST_GOOD, "a still good");
+    sim.read_fail_len = 0;
+    CHECK(boot() == SLY_SLOT_A, "and with the chip back");
+
+    // the run slot can't be written: the update waits, nothing is blamed
+    run_good_a();
+    install_raw(SLY_SLOT_B, "next", SLY_VERSION(1, 1, 0), 1, 8, 20000);
+    sim.fail_writes = true;
+    sim.console = true;
+    sim_input("", 0);
+    sim_power_on();
+    sim.fail_writes = sim.console = false;
+    CHECK(log_now().slot[SLY_SLOT_B].state != SLY_ST_BAD && boot() == SLY_SLOT_B, "flash writable again: b");
+}
+
+static void test_run_slot_rules(void) {
+    printf("run slot: nobody else's to write, boot or name\n");
+    run_good_a();
+    uint32_t size = make_payload(42, 30000);
+    sly_image_hdr_t h = make_header("sneak", SLY_VERSION(9, 0, 0), 1, size, 0);
+    sly_client_init(&sim_port);
+    CHECK(sly_client_install_begin(RUN, &h) != SLY_OK, "an app can't install into it");
+    CHECK(sly_client_vacate(RUN) != SLY_OK, "or empty it");
+    size_t n = (size_t)sprintf((char*)script, "crecv run\rerase run\rboot run\rconfirm run\rinfo run\rreboot\r");
+    console_run(n);
+    CHECK(strstr(sim.out, "info and verify only") && strstr(sim.out, "slot run (run)"), "the console says what it is");
+    CHECK(boot() == SLY_SLOT_A && !sim.ran_garbage, "and a runs");
+    // golden's slot is bigger than the run slot: an image that only fits there can't run
+    sly_image_hdr_t big = make_header("big", SLY_VERSION(1, 0, 0), 1, 0x60000, 0);
+    sly_image_seal(&big);
+    CHECK(sly_image_check_header(&sim_port, &big, 0x080000) == SLY_E_CORRUPT, "too big for the run slot: refused up front");
+    big.payload_size = 0x5F000;
+    sly_image_seal(&big);
+    CHECK(sly_image_check_header(&sim_port, &big, 0x080000) == SLY_OK, "one that just fits: fine");
+    sly_config_t cfg;
+    char err[64];
+    CHECK(sly_config_parse(&sim_port, "entry x\nslot run\n", 17, &cfg, err, sizeof err) != SLY_OK || cfg.errors, "no config entry for it");
+}
+
 int main(int argc, char** argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc == 3 && !strcmp(argv[1], "--image")) return boot_file(argv[2]);
@@ -3077,6 +3215,9 @@ int main(int argc, char** argv) {
     test_log_oddities();
     test_console_checks();
     test_builtin_entries();
+    test_run_slot();
+    test_run_slot_trouble();
+    test_run_slot_rules();
     test_one_failure();
     test_one_failure_app();
     test_active_follows();

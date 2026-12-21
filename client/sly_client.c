@@ -30,7 +30,23 @@ int sly_client_init(const sly_platform_t *p) {
     memset(&mbox, 0, sizeof(mbox));
     inst.open = false;
     self = p->boot->self_slot ? p->boot->self_slot() : SLY_SLOT_NONE;
+    if (self != SLY_SLOT_NONE && sly_slot_role(p, self) == SLY_ROLE_RUN) {
+        // this is the copy the bootloader made: the slot it came from is the one it says it booted, if it means this image
+        sly_bcl_t log;
+        sly_slot_info_t run;
+        bool known = sly_bcl_load(&log, p) == SLY_OK && sly_slot_is_app(p, log.cur.last_slot) &&
+                     sly_image_read_header(p, self, &run) == SLY_OK && log.cur.slot[log.cur.last_slot].image_id == sly_image_id(&run.hdr);
+        self = known ? log.cur.last_slot : SLY_SLOT_NONE;
+    }
     return SLY_OK;
+}
+
+// The running image's header: from the copy that runs, if there is one (its slot may be on a chip that is asleep)
+static int own_header(sly_slot_info_t *info) {
+    int run = sly_run_slot(port);
+    if (run >= 0 && sly_image_read_header(port, run, info) == SLY_OK && port->boot->self_slot && port->boot->self_slot() == run)
+        return SLY_OK;
+    return sly_image_read_header(port, self, info);
 }
 
 int sly_client_other_slot(void) { return self == SLY_SLOT_A ? SLY_SLOT_B : SLY_SLOT_A; }
@@ -66,7 +82,7 @@ void sly_client_set_handoff(volatile sly_handoff_t *h) {
         self = copy.slot;
     }
     if (self != SLY_SLOT_NONE) {
-        if (sly_image_read_header(port, self, &info) != SLY_OK || sly_image_id(&info.hdr) != copy.image_id)
+        if (own_header(&info) != SLY_OK || sly_image_id(&info.hdr) != copy.image_id)
             return;
     }
     copy.args[sizeof(copy.args) - 1] = 0;
@@ -127,7 +143,7 @@ int sly_client_confirm(void) {
     if (!port || self == SLY_SLOT_NONE)
         return SLY_E_BADARG;
     sly_slot_info_t info;
-    if (sly_image_read_header(port, self, &info) != SLY_OK)
+    if (own_header(&info) != SLY_OK)
         return SLY_E_CORRUPT;
     sly_bcl_t log;
     if (sly_bcl_load(&log, port) != SLY_OK)
@@ -176,7 +192,7 @@ int sly_client_vacate(int slot) {
     if (!port || slot < 0 || slot >= port->layout->n_slots || slot == self)
         return SLY_E_BADARG;
     int role = sly_slot_role(port, slot);
-    if (role == SLY_ROLE_GOLDEN || role == SLY_ROLE_STAGE1)
+    if (role == SLY_ROLE_GOLDEN || !sly_slot_is_app(port, slot))
         return SLY_E_REFUSED;
     sly_bcl_t log;
     if (sly_bcl_load(&log, port) != SLY_OK)

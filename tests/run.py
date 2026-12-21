@@ -9,7 +9,7 @@ from mu import kbuild
 KERNEL = kbuild.sources("boot", {"KERNEL_FULL"})
 src=list(KERNEL)+['client/sly_client.c','client/sly_ctl.c','tests/sim_port.c','tests/test_crypto.c','tests/test_kernel.c']
 exe=out/('slyvixen_tests.exe' if os.name=='nt' else 'slyvixen_tests')
-subprocess.run([cc,'-std=c11','-O1','-g','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-D_CRT_SECURE_NO_WARNINGS','-DCONFIG_ECDSA=1','-DCONFIG_SMP=1','-DCONFIG_ENCRYPTED_IMAGES=1','-DCONFIG_REVOKE=1','-DCONFIG_BOOT_RECORD=1','-DCONFIG_LMS=1','-DSLY_SHA256_STATS','-I.','-Iinclude',*src,'-o',str(exe)],cwd=ROOT,check=True)
+subprocess.run([cc,'-std=c11','-O1','-g','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-D_CRT_SECURE_NO_WARNINGS','-DCONFIG_ECDSA=1','-DCONFIG_SMP=1','-DCONFIG_ENCRYPTED_IMAGES=1','-DCONFIG_REVOKE=1','-DCONFIG_BOOT_RECORD=1','-DCONFIG_LMS=1','-DCONFIG_RUN_SLOT=1','-DSLY_SHA256_STATS','-I.','-Iinclude',*src,'-o',str(exe)],cwd=ROOT,check=True)
 subprocess.run([str(exe)],cwd=ROOT,check=True)
 # the console lock: the same core built with CONFIG_CONSOLE_AUTH
 exe2=out/('slyvixen_auth.exe' if os.name=='nt' else 'slyvixen_auth')
@@ -21,7 +21,7 @@ subprocess.run([str(exe2)],cwd=ROOT,check=True)
 if os.name!='nt' and not os.environ.get('SLY_NO_SAN'):
     exe3=out/'slyvixen_san'
     san=['-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer']
-    r=subprocess.run([cc,'-std=c11','-O1','-g',*san,'-Wall','-Wextra','-Wno-misleading-indentation','-DCONFIG_ECDSA=1','-DCONFIG_SMP=1','-DCONFIG_ENCRYPTED_IMAGES=1','-DCONFIG_REVOKE=1','-DCONFIG_BOOT_RECORD=1','-DCONFIG_LMS=1','-DSLY_SHA256_STATS','-I.','-Iinclude',*src,'-o',str(exe3)],cwd=ROOT,capture_output=True,text=True)
+    r=subprocess.run([cc,'-std=c11','-O1','-g',*san,'-Wall','-Wextra','-Wno-misleading-indentation','-DCONFIG_ECDSA=1','-DCONFIG_SMP=1','-DCONFIG_ENCRYPTED_IMAGES=1','-DCONFIG_REVOKE=1','-DCONFIG_BOOT_RECORD=1','-DCONFIG_LMS=1','-DCONFIG_RUN_SLOT=1','-DSLY_SHA256_STATS','-I.','-Iinclude',*src,'-o',str(exe3)],cwd=ROOT,capture_output=True,text=True)
     if r.returncode:
         print('sanitizer build skipped (this compiler has no ASan/UBSan):',r.stderr.strip().splitlines()[-1:])
     else:

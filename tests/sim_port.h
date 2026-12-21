@@ -33,6 +33,7 @@ typedef struct {
     uint32_t write_fail_at;                 /* ... and the write_fail_at-th erase/program (counted in ops): nothing done */
     int launch_fail_slot, launch_rc;        /* starting this slot (+1; 0: none) fails with launch_rc */
     // what happened
+    bool ran_garbage;           /* a run slot was started whose copy isn't its image */
     int booted_slot;            /* -1 for a RAM image started from the console */
     bool booted_ram;            /* started from RAM */
     uint8_t booted_arch;        /* the architecture it was started on */
@@ -70,6 +71,7 @@ extern const uint8_t sim_test_secret[32], sim_test_public[32];
 void sim_reset(void);
 void sim_lms(const uint8_t* pub, const uint8_t* s1_pub);     /* LMS image / stage-1 keys (NULL: none) */
 void sim_two_stage(bool on, const uint8_t s1_public[32]);   /* slots c, d -> s1a, s1b; NULL key: keep */
+void sim_run_slot_mode(bool on);  /* CONFIG_RUN_SLOT: slots a, b, g on "another chip", images run from slot 3 (sim_reset: off) */
 void sim_store_two(bool on);    /* the protected store as two 2 KB units that compact (sim_reset: one) */
 void sim_input(const void* data, size_t len);
 sim_outcome_t sim_power_on(void);

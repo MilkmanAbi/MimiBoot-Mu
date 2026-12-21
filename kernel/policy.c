@@ -22,6 +22,14 @@
  * Trial attempts are spent *before* launching: a crash, a hang (watchdog), a
  * power cut or an architecture-switch reboot all cost an attempt.
  *
+ * With a run slot (CONFIG_RUN_SLOT) the slots only store images; the chosen one
+ * runs from there. sly_boot() copies it over when the run slot holds another one,
+ * checks the copy, and starts that. Nothing records the copying: a power cut in
+ * the middle leaves a run slot without a header or with a wrong hash, and the
+ * next boot copies again. While the run slot already holds the chosen image,
+ * its copy is the one that gets checked, so a slow external flash is only read
+ * for headers.
+ *
  * Crash-loop guard: consecutive watchdog resets of a GOOD image count as
  * strikes; at SLY_STRIKES_MAX it is passed over (as long as something else
  * is bootable) until a reset that isn't a watchdog timeout, or a confirm.
@@ -48,6 +56,27 @@ static bool golden_too_old(const sly_bcl_rec_t *r, uint64_t id, uint32_t version
     if (r->golden_id && id != r->golden_id && version <= r->golden_version)
         return true;
     return version < hw_floor[SLY_FLOOR_GOLDEN];
+}
+
+#if CONFIG_RUN_SLOT
+// The run slot's header is this image's, byte for byte (it is written last: what it says is all there)
+static bool run_holds(const sly_slot_info_t info[SLY_MAX_SLOTS], int run, int slot) {
+    return info[run].header_ok && info[slot].header_ok && !memcmp(&info[run].hdr, &info[slot].hdr, sizeof(info[run].hdr));
+}
+#endif
+
+// The payload's hash: of the copy in the run slot when that is this image, else of the slot's own
+static int check_payload(const sly_platform_t *p, sly_slot_info_t info[SLY_MAX_SLOTS], int slot) {
+#if CONFIG_RUN_SLOT
+    int run = sly_run_slot(p);
+    if (run >= 0 && info[slot].hdr.load_type == SLY_LOAD_CHAIN && run_holds(info, run, slot) &&
+        sly_image_verify(p, run, &info[run]) == SLY_OK) {
+        info[slot].hash_state = info[run].hash_state;
+        info[slot].proof_hash = info[run].proof_hash;
+        return SLY_OK;
+    }
+#endif
+    return sly_image_verify(p, slot, &info[slot]);
 }
 
 static bool startable(const sly_platform_t *p, const sly_image_hdr_t *h) {
@@ -77,12 +106,19 @@ static void reconcile(const sly_platform_t *p, sly_bcl_rec_t *r, sly_slot_info_t
         }
         sly_image_read_header(p, i, &info[i]);
         sly_slot_rec_t *s = &r->slot[i];
-        if (sly_slot_role(p, i) == SLY_ROLE_STAGE1) {
-            // the bootloader's own copies: stage 0 keeps their books, the log never does
+        if (!sly_slot_is_app(p, i)) {
+            // the bootloader's own: stage 0 keeps the books of its stage-1 copies, the run slot needs none
             if (s->state != SLY_ST_EMPTY || s->image_id)
                 memset(s, 0, sizeof(*s));
             continue;
         }
+#if CONFIG_RUN_SLOT
+        // the chip with the slots doesn't answer, but the image last run from this one is still in the run slot
+        int run = sly_run_slot(p);
+        if (info[i].unreadable && run >= 0 && s->image_id && sly_image_read_header(p, run, &info[run]) == SLY_OK &&
+            sly_image_id(&info[run].hdr) == s->image_id)
+            info[i] = info[run];
+#endif
         if (info[i].unreadable)
             continue; // no answer from the flash: what the log knows stands, it just can't boot now
         if (!info[i].header_ok) {
@@ -125,8 +161,8 @@ static bool verify(const sly_platform_t *p, sly_bcl_rec_t *r, sly_slot_info_t in
 
 // Can `slot` be booted? Marks it bad in r if it never can.
 static bool admit(const sly_platform_t *p, sly_bcl_rec_t *r, sly_slot_info_t info[SLY_MAX_SLOTS], int slot, uint8_t want_arch) {
-    if (slot < 0 || slot >= p->layout->n_slots || sly_slot_role(p, slot) == SLY_ROLE_STAGE1)
-        return false; // a stage-1 copy is never booted as an image
+    if (!sly_slot_is_app(p, slot))
+        return false; // a stage-1 copy or the run slot is never booted as an image of its own
     sly_slot_rec_t *s = &r->slot[slot];
     if (s->state == SLY_ST_EMPTY || s->state == SLY_ST_BAD || !info[slot].header_ok)
         return false;
@@ -181,7 +217,7 @@ static bool verify(const sly_platform_t *p, sly_bcl_rec_t *r, sly_slot_info_t in
 #if CONFIG_BOOT_VERIFY == CONFIG_BOOT_VERIFY_ONCE
     if (!(s->flags & SLY_SF_HASH_OK)) {  // the first boot of this image hashes it, later ones trust that
 #endif
-        int rc = sly_image_verify(p, slot, &info[slot]);
+        int rc = check_payload(p, info, slot);
         if (rc != SLY_OK) {
             if (rc != SLY_E_IO) // a read that failed says nothing about the image: not this time, not for good
                 mark_bad(r, slot, SLY_BAD_HASH);
@@ -216,6 +252,7 @@ static void book(const sly_platform_t *p, sly_bcl_rec_t *r, const sly_slot_info_
             s->state = SLY_ST_GOOD;
         break;
     case SLY_ROLE_STAGE1:
+    case SLY_ROLE_RUN:
         break; // unreachable: admit() never lets one through
     default:
 #if !CONFIG_AB_TRIAL
@@ -563,13 +600,13 @@ int sly_plan_slot(const sly_platform_t *p, const sly_bcl_t *log, sly_slot_info_t
         if (!force || !info[slot].header_ok || !startable(p, &info[slot].hdr))
             return SLY_E_REFUSED;
         const sly_image_hdr_t *fh = &info[slot].hdr;
-        if (sly_slot_role(p, slot) == SLY_ROLE_STAGE1 || (fh->flags & SLY_IMG_F_STAGE1))
+        if (!sly_slot_is_app(p, slot) || (fh->flags & SLY_IMG_F_STAGE1))
             return SLY_E_REFUSED; // not even forced: stage 1 is started by stage 0 only
         if (CONFIG_ANTI_ROLLBACK && sly_slot_role(p, slot) == SLY_ROLE_AB && fh->security_version < security_floor(&log->cur))
             return SLY_E_REFUSED;
         if (sly_slot_role(p, slot) == SLY_ROLE_GOLDEN && golden_too_old(&log->cur, sly_image_id(fh), fh->version))
             return SLY_E_REFUSED;
-        if (sly_image_check_sig(p, &info[slot]) != SLY_OK || sly_image_verify(p, slot, &info[slot]) != SLY_OK)
+        if (sly_image_check_sig(p, &info[slot]) != SLY_OK || check_payload(p, info, slot) != SLY_OK)
             return SLY_E_REFUSED;
         r = log->cur;
         r.last_slot = (uint8_t)slot;
@@ -790,6 +827,37 @@ static int stage_ram(const sly_platform_t *p, int slot, const sly_slot_info_t *i
     return sly_ct_diff(hdr->sha256, got, 32) == 0 ? SLY_OK : SLY_E_CORRUPT;
 }
 
+#if CONFIG_RUN_SLOT
+// Get the image into the run slot, checked there. SLY_E_IO if that can't be done: the image isn't to blame.
+static int stage_run(const sly_platform_t *p, sly_slot_info_t info[SLY_MAX_SLOTS], int slot, int run) {
+    const sly_image_hdr_t *hdr = &info[slot].hdr;
+    if (run_holds(info, run, slot)) {
+        if (CONFIG_BOOT_VERIFY != CONFIG_BOOT_VERIFY_EVERY && info[run].hash_state == 0)
+            return SLY_OK;      // (the copy was checked when it was made)
+        if (sly_image_verify(p, run, &info[run]) == SLY_OK)
+            return SLY_OK;
+    }
+    uint32_t from = p->layout->slot[slot].offset, to = p->layout->slot[run].offset;
+    uint8_t buf[256];
+    if (sly_slot_erase(p, run, hdr->payload_size) != SLY_OK)
+        return SLY_E_IO;
+    // the rest of the header sector (an LMS signature; page 0 is the header), then the payload
+    for (uint32_t at = sizeof buf; at < SLY_IMG_PAYLOAD_OFF + hdr->payload_size; at += sizeof buf) {
+        uint32_t left = SLY_IMG_PAYLOAD_OFF + hdr->payload_size - at;
+        memset(buf, 0xFF, sizeof buf);
+        if (sly_flash_read(p, from + at, buf, left < sizeof buf ? left : sizeof buf) != SLY_OK ||
+            sly_flash_program(p, to + at, buf, sizeof buf) != SLY_OK)
+            return SLY_E_IO;
+        sly_wdt_feed(p);
+    }
+    // the header that was checked, not whatever the slot says now
+    if (sly_slot_write_header(p, run, hdr) != SLY_OK || sly_image_read_header(p, run, &info[run]) != SLY_OK ||
+        !run_holds(info, run, slot) || sly_image_verify(p, run, &info[run]) != SLY_OK)
+        return SLY_E_IO;
+    return SLY_OK;
+}
+#endif
+
 // An XIP image for the other architecture: don't do its bookkeeping here.
 // Leave a one-shot request for it (entry + args, or the slot) and switch;
 // the bootloader half on the other cores consumes the request and does the
@@ -868,6 +936,18 @@ int sly_boot(const sly_platform_t *p, sly_bcl_t *log, const sly_config_t *cfg, s
         if (prepared)
             return prepared;
     }
+    int at = slot; // where it runs
+#if CONFIG_RUN_SLOT
+    // Before the log hears of this boot: copying isn't running, so a power cut in it costs a trial nothing
+    int run = sly_run_slot(p);
+    if (run >= 0 && xh->load_type == SLY_LOAD_CHAIN) {
+        if (stage_run(p, info, slot, run) != SLY_OK)
+            return SLY_E_IO;
+        if (CONFIG_BOOT_VERIFY == CONFIG_BOOT_VERIFY_EVERY)
+            info[slot].proof_hash = info[run].proof_hash; // the proof has to be the copy's: that is what runs
+        at = run;
+    }
+#endif
     // The log copy of the floors never drops below the protected copy (apps
     // read the floor from the log)
     load_floors(p);
@@ -926,7 +1006,7 @@ int sly_boot(const sly_platform_t *p, sly_bcl_t *log, const sly_config_t *cfg, s
         if (CONFIG_TRIAL_WATCHDOG && plan->choice.trial && p->wdt->arm)
             p->wdt->arm(wd);
         write_handoff(p, &log->cur, cfg, hdr, &plan->choice);
-        const sly_slot_def_t *reg = &p->layout->slot[slot];
+        const sly_slot_def_t *reg = &p->layout->slot[at];
         rc = p->boot->launch(hdr, reg->offset, reg->size);
     }
     // still here: it didn't start

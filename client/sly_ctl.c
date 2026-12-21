@@ -130,8 +130,8 @@ static int cmd_slots(const out_t *o) {
         sly_client_slot_t s;
         if (sly_client_slot_info(i, &s) != SLY_OK)
             break;
-        static const char *roles[] = {"", "", "golden", "aux", "bootloader"};
-        const char *role = s.role <= SLY_ROLE_STAGE1 ? roles[s.role] : "";
+        static const char *roles[] = {"", "", "golden", "aux", "bootloader", "the running copy"};
+        const char *role = s.role <= SLY_ROLE_RUN ? roles[s.role] : "";
         char v[16] = "-", state[48];
         if (!s.present) {
             say(o, "%-3s %c%c  (empty)%*s%s\n", s.name, ' ', ' ', 41, "", role);

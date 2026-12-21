@@ -65,6 +65,19 @@ static const sly_layout_t layout2 = {
     .data = { 0x1F0000, SIM_FLASH_SIZE - 0x1F0000 },
 };
 
+// run-slot mode (sim_run_slot_mode): images run at 0x020000 only, copied there from slots on "another chip" (0x080000 up)
+static const sly_layout_t layout3 = {
+    .flash_size = SIM_FLASH_SIZE, .sector_size = 4096, .page_size = 256,
+    .boot = { 0x000000, 0x010000 },
+    .log = { { 0x010000, 0x1000 }, { 0x011000, 0x1000 } },
+    .cfg = { { 0x012000, 0x1000 }, { 0x013000, 0x1000 } },
+    .n_slots = 4,
+    .slot = { { 0x080000, 0x060000, SLY_ROLE_AB, "a" }, { 0x0E0000, 0x060000, SLY_ROLE_AB, "b" },
+              { 0x140000, 0x080000, SLY_ROLE_GOLDEN, "g" }, { 0x020000, 0x060000, SLY_ROLE_RUN, "run" } },
+    .data = { 0x1F0000, SIM_FLASH_SIZE - 0x1F0000 },
+};
+void sim_run_slot_mode(bool on) { sim_port.layout = on ? &layout3 : &layout; }
+
 // the stage-1 key in two-stage mode: tests/gen_signed.py's OTHER_SECRET (so the app key can't sign a stage 1)
 static uint8_t s1_keys[1][32];
 static const sly_keyring_t s1_ring = { 1, (const uint8_t (*)[32])s1_keys };
@@ -198,6 +211,15 @@ static int f_launch(const sly_image_hdr_t* hdr, uint32_t slot_off, uint32_t slot
     sim.booted_hdr = *hdr;
     sim.booted_slot = -1;
     for (int i = 0; i < sim_port.layout->n_slots; i++) if (sim_port.layout->slot[i].offset == slot_off) sim.booted_slot = i;
+    if (sim.booted_slot >= 0 && sim_port.layout->slot[sim.booted_slot].role == SLY_ROLE_RUN) {
+        // the copy: it must be whole, and it counts as the slot the log says was booted
+        sly_slot_info_t in;
+        sly_bcl_t log;
+        if (sly_image_read_header(&sim_port, sim.booted_slot, &in) != SLY_OK || memcmp(&in.hdr, hdr, sizeof(*hdr)) ||
+            sly_image_verify(&sim_port, sim.booted_slot, &in) != SLY_OK) sim.ran_garbage = true;
+        sly_bcl_load(&log, &sim_port);
+        sim.booted_slot = log.cur.last_slot;
+    }
     longjmp(*sim.jmp, 1);
 }
 
