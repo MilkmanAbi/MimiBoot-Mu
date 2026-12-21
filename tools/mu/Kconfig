@@ -13,6 +13,19 @@ config OUTPUT_DIR
 	  ~/projects/boot). `muconfigurator.py build -o DIR` overrides it for one
 	  build.
 
+config LTO
+	bool "Link-time optimisation"
+	depends on BUILD_MCU
+	default y
+	help
+	  Optimise the bootloader as one program instead of file by file: about
+	  10% (3-4 KB) smaller, and it needs less stack. Merging functions could
+	  also make the stack deeper, so the build caps how far a function's
+	  frame may grow from it (tests/qemu/test_stack.py measures the peak).
+
+	  Off: functions stay separate, which is easier to follow in a debugger.
+	  (AVR builds always use it: the micro kernel counts on it to fit.)
+
 config EXPORT_SOURCE
 	bool "Also export the configured source tree (with a Makefile)"
 	help

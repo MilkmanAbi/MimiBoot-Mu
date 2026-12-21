@@ -21,6 +21,12 @@ from .model import ROOT, Config, parse_sectors, parse_size
 from . import kbuild  # noqa: E402  (what to compile: the Kbuild files)
 
 
+# Link-time optimisation, with a limit on how much stack inlining may add to a caller's frame:
+# plain -flto merges the whole console into sly_main() and takes 60% more stack than no LTO,
+# this takes 20% less (tests/qemu/test_stack.py)
+LTO_FLAGS = ["-flto", "--param=large-stack-frame=64", "--param=large-stack-frame-growth=20"]
+
+
 class BuildError(Exception):
     pass
 
@@ -155,6 +161,7 @@ def build_mcu(cfg: Config, out: Path, log=print) -> dict:
         "usb": bool(cfg.effective("CONSOLE_USB")),
         "cflags": [f"-mcpu={cpu}", "-mthumb", "-std=c11", "-Os", "-g", "-Wall", "-Wextra", "-Wno-unused-parameter",
                    "-ffunction-sections", "-fdata-sections", "-fno-common", "-ffreestanding"]
+                  + (LTO_FLAGS if cfg.effective("LTO") else [])
                   # flash at address 0 (nRF, SAMD): reading it is not a null dereference
                   + (["-fno-delete-null-pointer-checks"] if gen.flash_base(cfg) == 0 else []),
         "ldflags": ["-nostartfiles", "--specs=nano.specs", "--specs=nosys.specs", "-Wl,--gc-sections"],

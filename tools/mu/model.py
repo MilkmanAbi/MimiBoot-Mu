@@ -30,7 +30,7 @@ SIZE_RE = re.compile(r"^\s*(\d+)\s*([KM]?)\s*$", re.I)
 # they never become C macros.
 TOOL_ONLY = {"LAYOUT", "AUX_SLOTS", "KEYS", "REVOKE_KEYS", "ENC_KEY", "UNLOCK_KEYS", "BOOT_SIZE", "STAGE1_SIZE",
              "STAGE1_VERSION", "STAGE1_SECURITY", "S1_KEYS", "STAGE1_SIGN_KEY", "OUTPUT_DIR", "EXPORT_SOURCE",
-             "DATA_SIZE"}
+             "DATA_SIZE", "LTO"}
 
 # The top-level menus: Kconfig menus have no ids or help text, so they live here
 # (a menu not listed gets an id from its title and no help).

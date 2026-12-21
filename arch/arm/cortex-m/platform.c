@@ -182,7 +182,7 @@ void Reset_Handler(void) {
 #endif
 __attribute__((section(".noinit"))) static volatile uint32_t crumb[3];
 
-void sly_cm_fault(void) {
+__attribute__((used)) void sly_cm_fault(void) {      // (the relay's asm names it: link-time optimisation can't see that)
     uint32_t s = sly_checking_slot;
     crumb[0] = CRUMB_MAGIC;
     crumb[1] = s;
@@ -195,7 +195,7 @@ void sly_cm_fault(void) {
 static int fault_slot(void) {
     int s = -1;
     if (crumb[0] != CRUMB_MAGIC) return -1;         // nothing, or the other stage's note: leave it
-    if (crumb[2] == ~crumb[1] && crumb[1] < SLY_SLOT_NONE) s = (int)crumb[1];
+    if (crumb[2] == ~crumb[1]) s = crumb[1] < SLY_SLOT_NONE ? (int)crumb[1] : SLY_FAULT_ELSEWHERE;
     crumb[0] = 0;
     return s;
 }
