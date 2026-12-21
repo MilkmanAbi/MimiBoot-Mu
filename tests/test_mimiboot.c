@@ -2179,6 +2179,14 @@ static void test_smp(void) {
     SMP_ADD(smp_erase_255);
     smp_run();
     CHECK(smp_rx_n == 1 && HAS(0, "\x63" "err"), "slot 255 on a fresh board: refused, the log never indexed with it");
+
+    printf("SMP: 'image test' on the running, confirmed image (BUGS.md 13)\n");
+    good_a();
+    SMP_ADD(smp_test_running);
+    smp_run();
+    CHECK(smp_rx_n == 1 && !HAS(0, "\x63" "err"), "accepted");
+    CHECK(log_now().slot[SLY_SLOT_A].state == SLY_ST_GOOD && log_now().active == SLY_SLOT_A, "it stays confirmed (state %d)",
+          log_now().slot[SLY_SLOT_A].state);
     SMP_ADD(smp_reset);
     CHECK(smp_run() == SIM_REBOOT && smp_rx_n == 1, "reset: the reply goes out, then the reboot");
 }
@@ -2723,6 +2731,302 @@ static void test_os_hooks(void) {
 }
 #endif
 
+// ---------------------------------------------------------------------------
+// The second code study (BUGS.md 10..): each of these failed before its fix
+// ---------------------------------------------------------------------------
+
+static void install_fn(void* ctx) {         // a running app installs `payload` into b through the client
+    const sly_image_hdr_t* h = ctx;
+    sly_client_init(&sim_port);
+    if (sly_client_install_begin(SLY_SLOT_B, h) == SLY_OK && sly_client_install_write(0, payload, h->payload_size) == SLY_OK)
+        sly_client_install_end();
+}
+
+static void test_reinstall(void) {
+    printf("an image that went bad can be installed again (BUGS.md 11)\n");
+    good_a();
+    uint32_t size = make_payload(42, 30000);
+    sly_image_hdr_t h = make_header("again", SLY_VERSION(1, 2, 0), 1, size, 0);
+    put_image(SLY_SLOT_B, &h);
+    uint32_t at = sim_port.layout->slot[SLY_SLOT_B].offset + SLY_IMG_PAYLOAD_OFF + 999;
+    sim_flash[at] ^= 0x10;                                  // damaged in flash
+    CHECK(boot() == SLY_SLOT_A && log_now().slot[SLY_SLOT_B].bad_reason == SLY_BAD_HASH, "damaged b: bad (hash)");
+    size_t n = (size_t)sprintf((char*)script, "c\rrecv b\r");
+    n = put_upload(script, n, &h, 1000, false);
+    console_run(n);
+    CHECK(strstr(sim.out, "MB DONE") && boot() == SLY_SLOT_B, "the same image, uploaded again over the console: boots (state %d)",
+          log_now().slot[SLY_SLOT_B].state);
+
+    good_a();
+    make_payload(42, 30000);
+    put_image(SLY_SLOT_B, &h);
+    sim_flash[at] ^= 0x10;
+    boot();
+    sim.self_slot = SLY_SLOT_A;
+    sim_guard(install_fn, &h);
+    CHECK(boot() == SLY_SLOT_B, "... and from the running app");
+
+    // but an update that was tried and never confirmed stays out when the app fetches it again:
+    // or an OTA loop would try it forever
+    good_a();
+    make_payload(42, 30000);
+    put_image(SLY_SLOT_B, &h);
+    for (int i = 0; i < CONFIG_TRIES + 1; i++) boot();
+    CHECK(log_now().slot[SLY_SLOT_B].bad_reason == SLY_BAD_TRIALS, "never confirmed: bad");
+    sim.self_slot = SLY_SLOT_A;
+    sim_guard(install_fn, &h);
+    CHECK(boot() == SLY_SLOT_A, "the app installs the same failed update again: still passed over");
+    n = (size_t)sprintf((char*)script, "c\rrecv b\r");
+    n = put_upload(script, n, &h, 1000, false);
+    console_run(n);
+    CHECK(boot() == SLY_SLOT_B, "a person installing it on the console gets another try");
+}
+
+static void test_unaligned_handoff(void) {
+    printf("an image asking for an unaligned handoff (BUGS.md 10): a Cortex-M0 would fault on it, every boot\n");
+    sim_reset();
+    uint32_t size = make_payload(44, 20000);
+    uint32_t addr = SIM_RAM_BASE + 0x20001;
+    sly_image_hdr_t h = make_header_ex("odd", SLY_VERSION(1, 0, 0), 0, size, 0, SLY_ARCH_ARM, SLY_LOAD_CHAIN, 0, addr);
+    h.handoff_size = SLY_HANDOFF_V2_SIZE;
+    h.record_addr = addr + 0x1000;
+    sly_image_seal(&h);
+    put_image(SLY_SLOT_A, &h);
+    CHECK(boot() == SLY_SLOT_A, "it boots");
+    uint32_t m;
+    memcpy(&m, sim_ram + 0x20001, 4);
+    CHECK(m == 0, "without a handoff there (%08x)", (unsigned)m);
+    memcpy(&m, sim_ram + 0x21001, 4);
+    CHECK(m == 0, "and without a boot record (%08x)", (unsigned)m);
+    CHECK(boot() == SLY_SLOT_A, "the next boot doesn't look for a mailbox there (UBSan: alignment)");
+}
+
+static void test_read_errors(void) {
+    printf("a slot that can't be read for one boot (BUGS.md 15) keeps its record\n");
+    good_a();
+    install_raw(SLY_SLOT_B, "other", SLY_VERSION(0, 9, 0), 1, 8, 20000);
+    boot();
+    sim.self_slot = SLY_SLOT_B;
+    app_confirms();                                         // b good and active
+    CHECK(log_now().active == SLY_SLOT_B, "b active");
+    const sly_slot_def_t* b = &sim_port.layout->slot[SLY_SLOT_B];
+    sim.read_fail_off = b->offset;                          // the whole slot: the header too
+    sim.read_fail_len = b->size;
+    CHECK(boot() == SLY_SLOT_A, "b unreadable: a boots");
+    CHECK(log_now().slot[SLY_SLOT_B].state == SLY_ST_GOOD, "b's record is still there (%d)", log_now().slot[SLY_SLOT_B].state);
+    sim.read_fail_off = b->offset + 0x2000;                 // only the payload
+    CHECK(boot() == SLY_SLOT_A && log_now().slot[SLY_SLOT_B].state == SLY_ST_GOOD, "payload unreadable: passed over, not bad (%d)",
+          log_now().slot[SLY_SLOT_B].state);
+    sim.read_fail_len = 0;
+    CHECK(boot() == SLY_SLOT_B, "readable again: b boots, still confirmed");
+    CHECK(log_now().slot[SLY_SLOT_B].state == SLY_ST_GOOD, "good, not a trial");
+}
+
+static void test_log_oddities(void) {
+    printf("records no kernel writes, but an app can (BUGS.md 16): NEW with no tries left\n");
+    good_a();
+    install_raw(SLY_SLOT_B, "new", SLY_VERSION(2, 0, 0), 1, 9, 20000);
+    boot();                                                 // the log knows b now
+    sly_bcl_t b;
+    sly_bcl_load(&b, &sim_port);
+    sly_bcl_rec_t r = b.cur;
+    r.slot[SLY_SLOT_B].state = SLY_ST_NEW;
+    r.slot[SLY_SLOT_B].tries_left = 0;
+    sly_bcl_commit(&b, &r);
+    boot();
+    CHECK(log_now().slot[SLY_SLOT_B].tries_left < CONFIG_TRIES, "not 255 tries (%u)", log_now().slot[SLY_SLOT_B].tries_left);
+
+    printf("flash that can't be written and an image that won't start (BUGS.md 17): the menu, not an endless loop\n");
+    good_a();
+    sim.launch_fail_slot = SLY_SLOT_A + 1;
+    sim.launch_rc = SLY_E_REFUSED;
+    sim.fail_writes = true;
+    sim.console = true;
+    sim_input("", 0);
+    CHECK(sim_power_on() == SIM_CONSOLE_IDLE, "ends up at the console (%d)", sim.outcome);
+    sim.console = false;
+    sim.fail_writes = false;
+
+    printf("an image that doesn't start is 'launch failed', whatever the port's error says (BUGS.md 14)\n");
+    good_a();
+    install_raw(SLY_SLOT_B, "nostart", SLY_VERSION(3, 0, 0), 1, 10, 20000);
+    sim.launch_rc = SLY_E_CORRUPT;                          // a bad vector table, on Cortex-M
+    sim.launch_fail_slot = SLY_SLOT_B + 1;
+    boot();
+    CHECK(sim.booted_slot == SLY_SLOT_A && log_now().slot[SLY_SLOT_B].bad_reason == SLY_BAD_LAUNCH, "reason %d",
+          log_now().slot[SLY_SLOT_B].bad_reason);
+}
+
+static void test_console_checks(void) {
+    printf("console: confirm checks the image first (BUGS.md 13); names print within bounds (BUGS.md 21)\n");
+    good_a();
+    install_raw(SLY_SLOT_B, "forged", SLY_VERSION(2, 0, 0), 0xFFFFFFF0u, 9, 20000);
+    sim_flash[sim_port.layout->slot[SLY_SLOT_B].offset + SLY_IMG_PAYLOAD_OFF + 5] ^= 1;     // not what its header says
+    size_t n = (size_t)sprintf((char*)script, "c\rconfirm b\rls\r");
+    console_run(n);
+    CHECK(log_now().min_security == 1 && log_now().slot[SLY_SLOT_B].state != SLY_ST_GOOD,
+          "a damaged image can't be confirmed, nor raise the rollback floor (%u)", (unsigned)log_now().min_security);
+    CHECK(boot() == SLY_SLOT_A, "a still boots");
+
+    good_a();
+    uint32_t size = make_payload(45, 20000);
+    sly_image_hdr_t h = make_header("x", SLY_VERSION(1, 0, 0), 1, size, 0);
+    memset(h.name, 'N', sizeof h.name);                     // no NUL
+    memset(h.target + 4, 0, sizeof h.target - 4);
+    sly_image_seal(&h);
+    put_image(SLY_SLOT_B, &h);
+    n = (size_t)sprintf((char*)script, "c\rinfo b\r");
+    console_run(n);
+    const char* at = strstr(sim.out, "name      ");
+    size_t len = at ? strspn(at + 10, "N") : 0;
+    CHECK(at && len == sizeof h.name && at[10 + len] == '\n', "a name without a terminator stops at its 32 bytes (%u)", (unsigned)len);
+
+    printf("console: an upload that could never land right is refused before the erase (BUGS.md 22)\n");
+    good_a();
+    install_raw(SLY_SLOT_B, "keep", SLY_VERSION(1, 1, 0), 1, 9, 20000);
+    size = make_payload(46, 20000);
+    h = make_header("offset", SLY_VERSION(1, 0, 0), 1, size, 0);
+    h.payload_offset = 2 * SLY_IMG_PAYLOAD_OFF;
+    sly_image_seal(&h);
+    n = (size_t)sprintf((char*)script, "c\rrecv b\r");
+    n = put_upload(script, n, &h, 1000, false);
+    console_run(n);
+    CHECK(strstr(sim.out, "MB ERR refused") && slot_intact(SLY_SLOT_B), "payload not at 0x1000: refused, b untouched");
+}
+
+// One read, a read and all its retries, or one erase/program fails and the rest work: at every
+// place in turn. That boot may fall back, but the next one must be as if nothing had happened.
+static uint8_t flash_was[SIM_FLASH_SIZE];
+static void each_failure(const char* what, int expect, int a, int b) {
+    memcpy(flash_was, sim_flash, sizeof flash_was);
+    sim_t sim_was = sim;
+    for (int how = 0; how < 3; how++)
+        for (uint32_t n = 1;; n++) {
+            memcpy(sim_flash, flash_was, sizeof flash_was);
+            sim = sim_was;
+            sim.reads = sim.ops = 0;
+            bool writes = how == 2;
+            if (writes) sim.write_fail_at = n; else sim.read_fail_at = n;
+            sim.read_fail_n = how == 1 ? SLY_READ_TRIES : 1;
+            int first = boot();
+            if (how == 0) CHECK(first == expect, "%s: read %u failed once: not even noticed (%d)", what, (unsigned)n, first);
+            bool there = (writes ? sim.ops : sim.reads) >= n;
+            sim.write_fail_at = sim.read_fail_at = 0;
+            if (!there) { CHECK(n > (writes ? 1u : 20u) || writes, "%s: that did something (%u)", what, (unsigned)n); break; }
+            int got = boot();
+            sly_bcl_rec_t l = log_now();
+            bool ok = got == expect && l.slot[SLY_SLOT_A].state == a && l.slot[SLY_SLOT_B].state == b;
+            CHECK(ok, "%s: %s %u failed; next boot %d (want %d), a %d b %d", what, writes ? "write" : how ? "every try of read" : "read", (unsigned)n, got, expect,
+                  l.slot[SLY_SLOT_A].state, l.slot[SLY_SLOT_B].state);
+            if (!ok) break;
+        }
+}
+
+static void test_one_failure(void) {
+    printf("any one flash read or write failing during a boot: the next boot is none the wiser\n");
+    good_a();
+    install_raw(SLY_SLOT_GOLDEN, "rescue", SLY_VERSION(1, 0, 0), 1, 3, 9000);
+    boot();
+    each_failure("a good", SLY_SLOT_A, SLY_ST_GOOD, SLY_ST_EMPTY);
+    install_raw(SLY_SLOT_B, "next", SLY_VERSION(1, 1, 0), 1, 8, 20000);
+    each_failure("update waiting in b", SLY_SLOT_B, SLY_ST_GOOD, SLY_ST_TRIAL);
+    boot();
+    app_confirms();
+    each_failure("b good and active, a good", SLY_SLOT_B, SLY_ST_GOOD, SLY_ST_GOOD);
+}
+
+// The same for what the running app does: whatever fails, the board boots, and a stays confirmed
+static void each_app_failure(const char* what, void (*fn)(void*), void* ctx) {
+    memcpy(flash_was, sim_flash, sizeof flash_was);
+    sim_t sim_was = sim;
+    for (int how = 0; how < 3; how++)
+        for (uint32_t n = 1;; n++) {
+            memcpy(sim_flash, flash_was, sizeof flash_was);
+            sim = sim_was;
+            sim.reads = sim.ops = 0;
+            if (how == 2) sim.write_fail_at = n; else sim.read_fail_at = n;
+            sim.read_fail_n = how == 1 ? SLY_READ_TRIES : 1;
+            sim_guard(fn, ctx);
+            bool there = (how == 2 ? sim.ops : sim.reads) >= n;
+            sim.write_fail_at = sim.read_fail_at = 0;
+            if (!there) { CHECK(n > 1, "%s: that did something", what); break; }
+            int got = boot();
+            sly_bcl_rec_t l = log_now();
+            bool ok = (got == SLY_SLOT_A || got == SLY_SLOT_B) && l.slot[SLY_SLOT_A].state == SLY_ST_GOOD && slot_intact(SLY_SLOT_A);
+            if (how == 0) ok = ok && got == SLY_SLOT_B;             // one missed read: the update goes through
+            CHECK(ok, "%s: %s %u failed; then boots %d, a %d b %d", what, how == 2 ? "write" : how ? "every try of read" : "read", (unsigned)n, got,
+                  l.slot[SLY_SLOT_A].state, l.slot[SLY_SLOT_B].state);
+            if (!ok) break;
+        }
+}
+
+static void test_one_failure_app(void) {
+    printf("... or while the app installs an update, or confirms itself\n");
+    good_a();
+    uint32_t size = make_payload(42, 30000);
+    sly_image_hdr_t h = make_header("ota", SLY_VERSION(1, 1, 0), 1, size, 0);
+    each_app_failure("install", install_fn, &h);
+    memcpy(sim_flash, flash_was, sizeof flash_was);
+    sim_guard(install_fn, &h);
+    CHECK(boot() == SLY_SLOT_B, "b on trial");
+    sim.self_slot = SLY_SLOT_B;
+    each_app_failure("confirm", confirm_fn, NULL);
+}
+
+static void test_active_follows(void) {
+    printf("the active image goes bad: updates must not land on the good one (BUGS.md 19)\n");
+    good_a();
+    install_raw(SLY_SLOT_B, "newer", SLY_VERSION(1, 1, 0), 1, 8, 20000);
+    boot();
+    sim.self_slot = SLY_SLOT_B;
+    app_confirms();
+    CHECK(log_now().active == SLY_SLOT_B && log_now().slot[SLY_SLOT_A].state == SLY_ST_GOOD, "b active, a good");
+    sim_flash[sim_port.layout->slot[SLY_SLOT_B].offset + SLY_IMG_PAYLOAD_OFF + 3] ^= 4;
+    CHECK(boot() == SLY_SLOT_A && log_now().active == SLY_SLOT_A, "b damaged: a boots, and is the active one now (%d)", log_now().active);
+#if CONFIG_SMP
+    size_t n = 0;
+    memcpy(script, smp_upload_cut0, sizeof smp_upload_cut0);
+    n = sizeof smp_upload_cut0;
+    console_run(n);
+    CHECK(slot_intact(SLY_SLOT_A), "an mcumgr update goes to b, not over a");
+#endif
+}
+
+static void test_fault_elsewhere(void) {
+    printf("a fault that isn't a slot's (BUGS.md 10): the console, and the last image's RAM left alone\n");
+    good_a();
+    sim.fault_slot = SLY_FAULT_ELSEWHERE;
+    sim.console = true;
+    sim_input("", 0);
+    CHECK(sim_power_on() == SIM_CONSOLE_IDLE, "the menu opens (%d)", sim.outcome);
+    sim.console = false;
+    CHECK(boot() == SLY_SLOT_A && log_now().slot[SLY_SLOT_A].state == SLY_ST_GOOD, "no image is blamed; the next boot is normal");
+}
+
+static void test_builtin_entries(void) {
+    printf("built-in entries name only slots the board has (BUGS.md 20)\n");
+    sim_reset();
+    static sly_layout_t two;
+    const sly_layout_t* was = sim_port.layout;
+    two = *was;
+    two.n_slots = 2;
+    sim_port.layout = &two;
+    sly_config_t cfg;
+    sly_config_builtin(&sim_port, &cfg);
+    CHECK(cfg.n == 1 && cfg.e[0].slot == SLY_SLOT_AB, "a board with a and b only: no 'golden recovery image' (%d entries)", cfg.n);
+    sim_port.layout = was;
+    sly_config_builtin(&sim_port, &cfg);
+    CHECK(cfg.n >= 2 && cfg.e[1].slot == SLY_SLOT_GOLDEN, "with golden: listed");
+
+    printf("picking 'A/B' by hand with no A/B image doesn't start golden instead\n");
+    sim_reset();
+    install_raw(SLY_SLOT_GOLDEN, "rescue", SLY_VERSION(1, 0, 0), 0, 7, 20000);
+    size_t n = (size_t)sprintf((char*)script, "c\rboot os\r");
+    console_run(n);
+    CHECK(sim.outcome == SIM_CONSOLE_IDLE && strstr(sim.out, "not bootable"), "said so instead (%d)", sim.outcome);
+    CHECK(boot() == SLY_SLOT_GOLDEN, "an ordinary boot still falls back to golden");
+}
+
 int main(int argc, char** argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc == 3 && !strcmp(argv[1], "--image")) return boot_file(argv[2]);
@@ -2767,6 +3071,16 @@ int main(int argc, char** argv) {
     test_lms_images();
 #endif
     test_control_ext();
+    test_reinstall();
+    test_unaligned_handoff();
+    test_read_errors();
+    test_log_oddities();
+    test_console_checks();
+    test_builtin_entries();
+    test_one_failure();
+    test_one_failure_app();
+    test_active_follows();
+    test_fault_elsewhere();
     printf("\n%d checks, %d failed\n", checks + crypto_checks, fails + crypto_fails);
     return fails + crypto_fails ? 1 : 0;
 }

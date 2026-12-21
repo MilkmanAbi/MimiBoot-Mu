@@ -1,9 +1,9 @@
-# Known bugs carried over from MimiBoot-Mu 3.0.0
+# Bugs found, and what became of them
 
-Found in a code study of MimiBoot-Mu (commit 621e364) before the port. They are
-kept as-is while Slyvixen reaches parity with that code: every step of the port
-is checked against byte-identical binaries, and a fix would break that check.
-Each one gets fixed after parity, together with a regression test.
+1 to 9 were found in a code study of MimiBoot-Mu (commit 621e364) before the port. They were
+kept as they were until Slyvixen reached parity with that code (every step of the
+port was checked against byte-identical binaries), then fixed, each with a
+regression test. Bugs found since follow below.
 
 "Reproduced" means a host-simulator test showed it; "from reading" means it was
 found by reading the code only.
@@ -80,6 +80,99 @@ found by reading the code only.
    "section .mu_api overlaps section .text" instead of "doesn't fit the largest
    boot section". The measuring link no longer pins the table; the build now says
    "2052 bytes don't fit the largest boot section (2048)". AVR images unchanged.
+
+## A second study (21 December 2026)
+
+Every kernel file, the client and the vendor code read again, after the port
+reached parity. All fixed. Unless it says otherwise, each has a test that failed
+before the fix (`tests/test_mimiboot.c`, from `test_reinstall()` on). None of
+them ran on a board yet.
+
+10. **FIXED: An image with an unaligned `handoff_addr` could brick a Cortex-M0**
+    (high) The kernel checked the address's range, not its alignment. After a
+    boot of such an image the mailbox check reads a word there before the
+    menu, and an M0 faults on that: on every boot, so only a debugger helped.
+    An address that isn't 8-byte aligned now counts as "none". And as a net for
+    faults like it: one outside a slot check is reported (`SLY_FAULT_ELSEWHERE`),
+    skips the mailbox and opens the menu.
+
+11. **FIXED: An image once marked BAD never booted again, even reinstalled**
+    The log knows images by their hash, so a fresh copy of an image that was
+    damaged in flash (or whose trial failed on a bad day) stayed bad. An
+    install by hand (console, mcumgr) now clears the mark. One by the app only
+    clears a mark for damage: an update that never confirmed stays out, or an
+    app that keeps fetching it would try it forever.
+
+12. **FIXED: MCUboot's `image_ok` counted before the image was checked** (high)
+    A trailer with `image_ok` made the image active and raised the rollback
+    floor to the security counter it claims, and only then came the hash and
+    signature. Junk in a slot could lock out every real image. The floor now
+    waits until the checks have passed (`tests/test_profile.c`).
+
+13. **FIXED: Confirming didn't check, and testing un-confirmed**
+    `confirm` on the console and over SMP marked any image GOOD and raised the
+    floor unseen; both now verify hash and signature first. SMP `image test`
+    on the running, confirmed image put it back on trial, so a reset too many
+    rolled it back; it changes nothing now, as in MCUboot.
+
+14. **FIXED: "bad hash" for an image whose hash was fine**
+    A vector table that makes no sense was recorded as a bad hash. It is
+    "launch failed" now.
+
+15. **FIXED: One failed flash read marked an image BAD for good**
+    or wiped its record. A read error now only passes the slot over for this
+    boot. (On-chip flash rarely fails to read; an external chip can.)
+
+16. **FIXED: A NEW record with no tries left ran 255 trials**
+
+17. **FIXED: An endless loop when the flash can't be written and the image won't start**
+    Marking it bad didn't stick, so it was tried again forever. After more
+    failures than there are slots, the menu opens.
+
+18. **FIXED: An MCUboot image with both an ECDSA and an Ed25519 signature was refused**
+    The parser kept the Ed25519 signature and the ECDSA flag. (From reading; no
+    test: imgtool doesn't make such images.)
+
+19. **FIXED: Updates could overwrite the only good image**
+    When the active image went bad and the board fell back to the other slot,
+    "active" stayed on the bad one, and updates go to the slot that isn't
+    active. The slot that boots good now becomes the active one.
+
+20. **FIXED: "golden recovery image" in the menu of boards without one**
+
+21. **FIXED: `info` and `ramboot` printed past a name without a terminator**
+
+22. **FIXED: An upload whose payload can't land right erased the slot first**
+    and failed at the end. Its header is refused at the start now.
+
+23. **FIXED (from reading): A hardware watchdog (STM32 option bytes) wasn't fed**
+    The bootloader fed the IWDG only when it had started it itself.
+
+24. **FIXED: STM32 flash caches** On F4, L4 and G4 the data cache has to be off
+    while the flash is written (ST's errata), and an erase leaves old data in
+    it. The driver did neither. L4 and G4 come out of reset with it on; on
+    F2/F4/F7 it mattered to apps that update themselves. The driver has its
+    first test: `tests/sim_stm32.c`, a model of the three controllers.
+
+25. **FIXED: STM32G0B1, the upper half of the flash: wrong page erased** (high)
+    Its second bank's pages are numbered from 256, not 0. (Found by comparing
+    with Zephyr's driver.)
+
+26. **FIXED: STM32: an old error flag failed the next write**
+    `wait_idle()` cleared a flag left by an earlier user of the controller and
+    still returned the error. An L4 can come out of reset with one set.
+
+27. **FIXED (built, not run): RP2040/RP2350 flash writes were never read back**
+    The ROM routines report nothing, and the driver said OK regardless. It
+    looks now, as every other flash driver does.
+
+28. **FIXED: A boot log that couldn't be read counted as an empty one** (high)
+    One failed read, and the confirmed image was new again: back on trial, or
+    the board went back to the older slot. Reads are now tried three times, and
+    a log that still can't be read is an error: nothing is written over it, and
+    only an image that needs no trial boots (golden), or the console opens.
+    Found by `test_one_failure()`, which fails every single flash read, erase and
+    program of a boot in turn; `test_one_failure_app()` does it to the client.
 
 ## Documentation (all fixed)
 

@@ -184,7 +184,6 @@ void mcu_uart_putc(char c) {
 
 /* ---- independent watchdog (can't be stopped once started) ------------------------ */
 #define IWDG 0x40003000u
-static bool iwdg_on;
 
 void mcu_wdt_start(uint32_t ms) {
     uint32_t reload = (uint32_t)(((uint64_t)ms * SLY_LSI_HZ) / (256u * 1000u));
@@ -196,10 +195,11 @@ void mcu_wdt_start(uint32_t ms) {
     REG32(IWDG + 0x08) = reload;
     for (uint32_t n = 0; (REG32(IWDG + 0x0C) & 3u) && n < 1000000u; n++) {}
     REG32(IWDG + 0x00) = 0xAAAA;                // reload now
-    iwdg_on = true;
 }
 
-void mcu_wdt_feed(void) { if (iwdg_on) REG32(IWDG + 0x00) = 0xAAAA; }
+// always: one set in the option bytes (hardware watchdog) runs from power-on, about half a
+// second long, and nothing says so here. To a watchdog that isn't running the key does nothing.
+void mcu_wdt_feed(void) { REG32(IWDG + 0x00) = 0xAAAA; }
 void mcu_wdt_disarm(void) { mcu_wdt_feed(); }   // can't stop it: give the most time we can
 
 #if SLY_VECTORS == SLY_VECTORS_REMAP

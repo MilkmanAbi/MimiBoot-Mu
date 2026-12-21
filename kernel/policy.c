@@ -83,6 +83,8 @@ static void reconcile(const sly_platform_t *p, sly_bcl_rec_t *r, sly_slot_info_t
                 memset(s, 0, sizeof(*s));
             continue;
         }
+        if (info[i].unreadable)
+            continue; // no answer from the flash: what the log knows stands, it just can't boot now
         if (!info[i].header_ok) {
             if (s->state != SLY_ST_EMPTY || s->image_id)
                 memset(s, 0, sizeof(*s));
@@ -106,7 +108,8 @@ static void reconcile(const sly_platform_t *p, sly_bcl_rec_t *r, sly_slot_info_t
     }
     // Zephyr apps confirm themselves in MCUboot's trailer, not through the
     // MimiBoot client: honour that like a client confirm (it can only be
-    // written by the same app that could call sly_client_confirm())
+    // written by the same app that could call sly_client_confirm()). The rollback
+    // floor waits until its checks have passed (book()).
     for (int i = 0; i < p->layout->n_slots && i < SLY_MAX_SLOTS; i++) {
         sly_slot_rec_t *s = &r->slot[i];
         if (info[i].fmt != SLY_FMT_MCUBOOT || sly_slot_role(p, i) != SLY_ROLE_AB ||
@@ -115,8 +118,6 @@ static void reconcile(const sly_platform_t *p, sly_bcl_rec_t *r, sly_slot_info_t
         s->state = SLY_ST_GOOD;
         s->tries_left = 0;
         r->active = (uint8_t)i;
-        if (info[i].hdr.security_version > r->min_security)
-            r->min_security = info[i].hdr.security_version;
     }
 }
 
@@ -127,7 +128,7 @@ static bool admit(const sly_platform_t *p, sly_bcl_rec_t *r, sly_slot_info_t inf
     if (slot < 0 || slot >= p->layout->n_slots || sly_slot_role(p, slot) == SLY_ROLE_STAGE1)
         return false; // a stage-1 copy is never booted as an image
     sly_slot_rec_t *s = &r->slot[slot];
-    if (s->state == SLY_ST_EMPTY || s->state == SLY_ST_BAD)
+    if (s->state == SLY_ST_EMPTY || s->state == SLY_ST_BAD || !info[slot].header_ok)
         return false;
     if (info[slot].hdr.flags & SLY_IMG_F_STAGE1) {
         mark_bad(r, slot, SLY_BAD_TARGET); // a bootloader stage 1 put in an app slot
@@ -180,8 +181,10 @@ static bool verify(const sly_platform_t *p, sly_bcl_rec_t *r, sly_slot_info_t in
 #if CONFIG_BOOT_VERIFY == CONFIG_BOOT_VERIFY_ONCE
     if (!(s->flags & SLY_SF_HASH_OK)) {  // the first boot of this image hashes it, later ones trust that
 #endif
-        if (sly_image_verify(p, slot, &info[slot]) != SLY_OK) {
-            mark_bad(r, slot, SLY_BAD_HASH);
+        int rc = sly_image_verify(p, slot, &info[slot]);
+        if (rc != SLY_OK) {
+            if (rc != SLY_E_IO) // a read that failed says nothing about the image: not this time, not for good
+                mark_bad(r, slot, SLY_BAD_HASH);
             return false;
         }
 #if CONFIG_BOOT_VERIFY == CONFIG_BOOT_VERIFY_ONCE
@@ -222,14 +225,13 @@ static void book(const sly_platform_t *p, sly_bcl_rec_t *r, const sly_slot_info_
             s->state = SLY_ST_GOOD;
             s->tries_left = 0;
             r->active = (uint8_t)slot;
-            if (info[slot].hdr.security_version > r->min_security)
-                r->min_security = info[slot].hdr.security_version;
         }
         if (c->kind == SLY_KIND_TRIAL)
             c->kind = SLY_KIND_NORMAL;
-        break;
-#endif
+#else
         if (s->state == SLY_ST_NEW || s->state == SLY_ST_TRIAL) {
+            if (!s->tries_left)
+                s->tries_left = CONFIG_TRIES; // NEW with none (admit() lets no such TRIAL by): not 255
             s->state = SLY_ST_TRIAL;
             s->tries_left--; // spent now, before it runs
             if (s->boots < 0xFFFF)
@@ -237,6 +239,15 @@ static void book(const sly_platform_t *p, sly_bcl_rec_t *r, const sly_slot_info_
             c->trial = true;
             if (kind == SLY_KIND_NORMAL)
                 c->kind = SLY_KIND_TRIAL;
+        }
+#endif
+        if (s->state == SLY_ST_GOOD) {
+            // the preferred image went bad: this one is it now (or updates, which go to the
+            // slot that isn't active, would land on the only good image)
+            if (r->active > SLY_SLOT_B || r->slot[r->active].state != SLY_ST_GOOD)
+                r->active = (uint8_t)slot;
+            if (info[slot].hdr.security_version > r->min_security)
+                r->min_security = info[slot].hdr.security_version;
         }
     }
     if (r->last_slot != slot)
@@ -517,10 +528,9 @@ int sly_plan_entry(const sly_platform_t *p, const sly_bcl_t *log, const sly_conf
     const sly_entry_t *e = &cfg->e[entry];
     cands_t c;
     candidates(&r, info, e, SLY_KIND_MENU, 0, &c);
-    // picked by hand: only the entry's own choices (no silent fallback to something else)
+    // picked by hand: only the entry's own choices (no silent fallback to something else;
+    // golden is always the last candidate)
     c.n = e->slot == SLY_SLOT_AB ? c.n - 1 : 1;
-    if (c.n < 1)
-        c.n = 1;
     if (pick(p, log, &r, info, &c, e, entry, args ? args : e->args, SLY_SLOT_NONE, plan)) {
         plan->choice.kind = SLY_KIND_MENU;
         plan->boot.last_kind = SLY_KIND_MENU;
@@ -660,10 +670,10 @@ void sly_handoff_build(const sly_platform_t *p, const sly_bcl_rec_t *log, const 
 
 static void write_handoff(const sly_platform_t *p, const sly_bcl_rec_t *log, const sly_config_t *cfg,
                           const sly_image_hdr_t *hdr, const sly_choice_t *c) {
-    if (!CONFIG_HANDOFF || !hdr->handoff_addr || !p->boot->ram_ptr)
+    if (!CONFIG_HANDOFF)
         return;
     uint32_t size = handoff_size(hdr); // never more than the image's buffer holds
-    sly_handoff_t *dst = p->boot->ram_ptr(hdr->handoff_addr, size);
+    sly_handoff_t *dst = sly_image_ram(p, hdr->handoff_addr, size);
     if (!dst)
         return; // not somewhere we may write: the app falls back to flash
     sly_handoff_t h;
@@ -677,9 +687,7 @@ static void write_handoff(const sly_platform_t *p, const sly_bcl_rec_t *log, con
 static void write_record(const sly_platform_t *p, const sly_bcl_rec_t *log, const sly_slot_info_t *in, bool trial) {
 #if CONFIG_BOOT_RECORD
     const sly_image_hdr_t *hdr = &in->hdr;
-    if (!hdr->record_addr || !p->boot->ram_ptr)
-        return;
-    sly_boot_record_t *dst = p->boot->ram_ptr(hdr->record_addr, sizeof(sly_boot_record_t));
+    sly_boot_record_t *dst = sly_image_ram(p, hdr->record_addr, sizeof(sly_boot_record_t));
     if (!dst)
         return; // not somewhere we may write
     sly_boot_record_t r;
@@ -716,7 +724,13 @@ static int hash_ram(const sly_platform_t *p, const void *mem, uint32_t len, uint
         return SLY_OK;
     sly_sha256_t s;
     sly_sha256_init(&s);
-    sly_sha256_update(&s, mem, len);
+    for (const uint8_t *m = mem; len;) {
+        uint32_t n = len < 4096 ? len : 4096;
+        sly_sha256_update(&s, m, n);
+        sly_wdt_feed(p);
+        m += n;
+        len -= n;
+    }
     sly_sha256_final(&s, out);
     return SLY_OK;
 }
@@ -807,7 +821,10 @@ static int switch_for(const sly_platform_t *p, sly_bcl_t *log, const sly_plan_t 
 // condition is tested twice, the second time the other way round.
 static bool launch_checks(const sly_platform_t *p, const sly_bcl_rec_t *r, const sly_slot_info_t *in, int slot) {
 #if CONFIG_FAULT_HARDENING
-    volatile uint32_t sig = in->proof_sig, hash = in->proof_hash;
+    // through volatile, so each look is a real read of what the checks left in memory: with
+    // link-time optimisation the compiler could otherwise prove the tokens and drop the tests
+    const volatile uint32_t *psig = &in->proof_sig, *phash = &in->proof_hash;
+    volatile uint32_t sig = *psig, hash = *phash;
     volatile bool ok = true;
     if (sig != SLY_PROOF_SIG && sig != SLY_PROOF_UNSIGNED)
         ok = false;
@@ -817,7 +834,7 @@ static bool launch_checks(const sly_platform_t *p, const sly_bcl_rec_t *r, const
         ok = false;
     if (CONFIG_ANTI_ROLLBACK && sly_slot_role(p, slot) == SLY_ROLE_AB && in->hdr.security_version < security_floor(r))
         ok = false;
-    volatile uint32_t sig_x = in->proof_sig ^ SLY_PROOF_SIG, hash_x = in->proof_hash ^ SLY_PROOF_HASH;
+    volatile uint32_t sig_x = *psig ^ SLY_PROOF_SIG, hash_x = *phash ^ SLY_PROOF_HASH;
     if (p->trust->require_signature && sig_x != 0)
         ok = false;
     if (CONFIG_BOOT_VERIFY == CONFIG_BOOT_VERIFY_EVERY && hash_x != 0)
@@ -889,7 +906,7 @@ int sly_boot(const sly_platform_t *p, sly_bcl_t *log, const sly_config_t *cfg, s
     if (p->boot->stage1_slot)
         sly_stage1_confirm(p);
     uint32_t wd = hdr->trial_timeout_ms ? hdr->trial_timeout_ms : CONFIG_TRIAL_MS;
-    int rc;
+    int rc, why = SLY_BAD_LAUNCH;
     bool checked = launch_checks(p, &plan->boot, &info[slot], slot);
     if (checked)
         write_record(p, &plan->boot, &info[slot], plan->choice.trial);
@@ -902,6 +919,8 @@ int sly_boot(const sly_platform_t *p, sly_bcl_t *log, const sly_config_t *cfg, s
                 p->wdt->arm(wd);
             write_handoff(p, &log->cur, cfg, hdr, &plan->choice);
             rc = p->boot->launch_ram(hdr);
+        } else if (rc == SLY_E_CORRUPT) {
+            why = SLY_BAD_HASH; // the copy in RAM isn't what was signed
         }
     } else {
         if (CONFIG_TRIAL_WATCHDOG && plan->choice.trial && p->wdt->arm)
@@ -914,7 +933,7 @@ int sly_boot(const sly_platform_t *p, sly_bcl_t *log, const sly_config_t *cfg, s
     if (p->wdt->disarm)
         p->wdt->disarm();
     sly_bcl_rec_t r = log->cur;
-    mark_bad(&r, slot, rc == SLY_E_CORRUPT ? SLY_BAD_HASH : SLY_BAD_LAUNCH);
+    mark_bad(&r, slot, why);
     sly_bcl_commit(log, &r);
     return rc;
 }
@@ -987,13 +1006,22 @@ void sly_main(const sly_platform_t *p) {
     // fault on damaged flash): that image is bad, so the next pass falls back
     int faulted = p->sys->fault_slot ? p->sys->fault_slot() : -1;
     bool mailbox_read = false;      // the mailbox: read once per power-up, before the first decision
+    unsigned failed = 0;            // boots that came back since the console last had a say
+    if (faulted == SLY_FAULT_ELSEWHERE) {
+        // The bootloader itself faulted, checking no slot: a bug, or RAM / a peripheral an
+        // image left odd. Doing the same again would fault again, before anyone could step
+        // in: leave the last image's RAM alone and offer the console first.
+        mailbox_read = true;
+        flags |= SLY_F_MENU;
+    }
     for (;;) {
         static sly_bcl_t log;
         static sly_config_t cfg;
         static sly_slot_info_t info[SLY_MAX_SLOTS];
         static sly_plan_t plan;
         sly_boot_progress(2);
-        sly_bcl_load(&log, p);
+        // without the log nothing is known to be good, and no trial can be counted: golden, or the console
+        unsigned blind = sly_bcl_load(&log, p) != SLY_OK ? SLY_F_NO_TRIAL : 0;
         if (faulted >= 0 && faulted < p->layout->n_slots) {
             sly_bcl_rec_t r = log.cur;
             // the check never finished, so the log may not know this image yet:
@@ -1015,7 +1043,7 @@ void sly_main(const sly_platform_t *p) {
         sly_boot_progress(3);
         sly_config_load(p, &cfg);
         sly_boot_progress(4);
-        sly_decide(p, &log, &cfg, info, flags, &plan);
+        sly_decide(p, &log, &cfg, info, flags | blind, &plan);
         flags &= ~SLY_F_MENU;
         flags |= SLY_F_AGAIN;        // a later decision this power-up (after the menu) counts no crash again
         if (plan.choice.want_rom && p->sys->reboot_rom) {
@@ -1027,6 +1055,7 @@ void sly_main(const sly_platform_t *p) {
             if (plan.base_dirty)
                 sly_bcl_commit(&log, &plan.base);
             sly_boot_progress(5);
+            failed = 0;
             sly_menu(p, &log, &cfg, info, &plan); // returns when it wants a fresh decision
                                                  // (text console by default; the watch UI overrides it)
             continue;
@@ -1038,5 +1067,9 @@ void sly_main(const sly_platform_t *p) {
             flags |= SLY_F_MENU;
         if (rc == SLY_E_IO && plan.choice.trial)
             flags |= SLY_F_NO_TRIAL;
+        // more failures than there are slots: marking them bad isn't sticking (the log can't be
+        // written), so the same image would be tried forever. Ask for help instead.
+        if (++failed > SLY_MAX_SLOTS)
+            flags |= SLY_F_MENU;
     }
 }

@@ -110,6 +110,7 @@ uint32_t sly_ct_diff(const void* a, const void* b, size_t n);
 
 typedef struct {
     bool header_ok;             /* magic, version, CRC, sizes */
+    bool unreadable;            /* the flash read failed: says nothing about what the slot holds */
     int  hash_state;            /* 0 not checked, 1 good, -1 bad */
     int  sig_state;             /* 0 not checked, 1 good, -1 bad / missing when required */
     uint32_t proof_sig, proof_hash;   /* SLY_PROOF_* when the check passed this boot, else 0 */
@@ -143,6 +144,10 @@ int sly_raw_probe(const sly_platform_t* p, int slot, sly_slot_info_t* out);
 int  sly_image_read_header(const sly_platform_t* p, int slot, sly_slot_info_t* out);
 int  sly_image_verify(const sly_platform_t* p, int slot, sly_slot_info_t* info);   /* full SHA-256 of the payload */
 int  sly_image_check_sig(const sly_platform_t* p, sly_slot_info_t* info);         /* SLY_OK, or SLY_E_SIGNATURE */
+/* RAM an image's header names for the bootloader to write (handoff, boot record) or read (mailbox):
+ * NULL if it may not use it, or if it isn't 8-byte aligned (the buffer macros are; a Cortex-M0
+ * faults on an unaligned word, and a fault there would come back on every boot) */
+void* sly_image_ram(const sly_platform_t* p, uint32_t addr, uint32_t len);
 void sly_image_seal(sly_image_hdr_t* h);                                      /* sets hdr_crc */
 int  sly_image_check_header(const sly_platform_t* p, const sly_image_hdr_t* h, uint32_t room);
 
@@ -187,10 +192,16 @@ typedef struct {
     uint32_t next_off;          /* offset of the next free record in that sector */
     uint32_t generation;
     bool fresh;                 /* no valid log found: cur is the default state */
+    bool unreadable;            /* the flash didn't answer: cur is the default state, but not the truth */
 } sly_bcl_t;
 
+/* SLY_E_IO if the log can't be read: b->cur is the default state then, and commits are refused (they
+ * would replace what the log really says). An empty or damaged log is SLY_OK, and fresh. */
 int  sly_bcl_load(sly_bcl_t* b, const sly_platform_t* p);
 int  sly_bcl_commit(sly_bcl_t* b, const sly_bcl_rec_t* next);   /* append (compacts when full) */
+/* A person or client just installed the image in `slot`: a BAD mark an earlier copy of the very same
+ * image earned no longer stands. only_damage: unless it was tried and never confirmed, rejected ... */
+int  sly_slot_reinstalled(sly_bcl_t* log, int slot, bool only_damage);
 void sly_bcl_default(sly_bcl_rec_t* r);
 
 /* ---- boot config (a small text file, GRUB-ish) ------------------------------------

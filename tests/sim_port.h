@@ -23,10 +23,15 @@ typedef struct {
     uint32_t ops, cut_at;       /* cut the power at the cut_at-th erase/program (0 = never) */
     uint32_t erases, programs;
     bool fail_writes;           /* every erase/program returns an error */
+    uint32_t read_fail_off, read_fail_len;  /* reads touching this range return an error (a chip that doesn't answer) */
     bool write_once;            /* like ECC flash: programming a page that isn't blank fails */
     bool floor_locked;          /* the protected floor store refuses writes (a chip whose lock blocks the loader too) */
     int fault_slot;             /* what the port's fault note says at the next power-on (-1: none) */
     bool launch_fails;
+    uint32_t reads, read_fail_at;           /* the read_fail_at-th read returns an error (0: none), and the next read_fail_n - 1 */
+    uint32_t read_fail_n;
+    uint32_t write_fail_at;                 /* ... and the write_fail_at-th erase/program (counted in ops): nothing done */
+    int launch_fail_slot, launch_rc;        /* starting this slot (+1; 0: none) fails with launch_rc */
     // what happened
     int booted_slot;            /* -1 for a RAM image started from the console */
     bool booted_ram;            /* started from RAM */

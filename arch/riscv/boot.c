@@ -68,7 +68,7 @@ void sly_rv_fault(void) {
 int sly_rv_fault_slot(void) {
     int s = -1;
     if (crumb[0] != CRUMB_MAGIC) return -1;
-    if (crumb[2] == ~crumb[1] && crumb[1] < SLY_SLOT_NONE) s = (int)crumb[1];
+    if (crumb[2] == ~crumb[1]) s = crumb[1] < SLY_SLOT_NONE ? (int)crumb[1] : SLY_FAULT_ELSEWHERE;
     crumb[0] = 0;
     return s;
 }

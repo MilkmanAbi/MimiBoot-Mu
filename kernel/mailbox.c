@@ -34,8 +34,8 @@ static bool take_from(const sly_platform_t* p, int slot, sly_mailbox_t* m) {
     sly_checking_slot = SLY_SLOT_NONE;
     if (rc != SLY_OK || in.fmt != SLY_FMT_NATIVE) return false;
     const sly_image_hdr_t* h = &in.hdr;
-    if (!h->handoff_addr || h->handoff_size < SLY_HANDOFF_V2_SIZE) return false;     // no room for one there
-    volatile sly_mailbox_t* ram = p->boot->ram_ptr(h->handoff_addr, sizeof(*m));
+    if (h->handoff_size < SLY_HANDOFF_V2_SIZE) return false;     // no room for one there
+    volatile sly_mailbox_t* ram = sly_image_ram(p, h->handoff_addr, sizeof(*m));
     if (!ram || ram->magic != SLY_MAILBOX_MAGIC) return false;
     memcpy(m, (const void*)ram, sizeof(*m));
     if (m->image_id != sly_image_id(h)) return false;   // another image's (at the same address): not this one's to take

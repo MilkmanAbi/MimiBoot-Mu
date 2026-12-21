@@ -132,6 +132,10 @@ def main():
     # attacks on the running image: an upload naming its slot ("image" 1 = slot a), an erase out of range
     print(c_array("smp_upload_to_a", upload(image, chunks, image_no=1, stop_after=1)))
     print(c_array("smp_erase_255", frames(img.ImageEraseRequest(slot=255, sequence=12))))
+    print(c_array("smp_upload_cut0", upload(image, chunks, stop_after=3)))             # "image" 0: the update slot
+    # "test" on the image good_a() puts in slot a (running, confirmed)
+    print(c_array("smp_test_running", frames(img.ImageStatesWriteRequest(hash=hashlib.sha256(payload(1, 50000)).digest(),
+                                                                         confirm=False, sequence=13))))
     print(c_array("smp_reset", frames(osm.ResetWriteRequest(sequence=9))))
 
 

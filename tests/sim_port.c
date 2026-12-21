@@ -81,6 +81,10 @@ static bool cut_now(void) {
 
 static int f_read(uint32_t off, void* buf, size_t len) {
     if (off > SIM_FLASH_SIZE || len > SIM_FLASH_SIZE - off) return SLY_E_BADARG;
+    sim.reads++;
+    if (sim.read_fail_at && sim.reads >= sim.read_fail_at && sim.reads < sim.read_fail_at + (sim.read_fail_n ? sim.read_fail_n : 1))
+        return SLY_E_IO;
+    if (sim.read_fail_len && off < sim.read_fail_off + sim.read_fail_len && off + len > sim.read_fail_off) return SLY_E_IO;
     memcpy(buf, sim_flash + off, len);
     return SLY_OK;
 }
@@ -96,6 +100,7 @@ static int f_erase(uint32_t off, size_t len) {
     if (off % 4096 || len % 4096 || off + len > SIM_FLASH_SIZE) return SLY_E_BADARG;
     if (running_stage1(off, len)) return SLY_E_REFUSED;
     if (sim.fail_writes) return SLY_E_IO;
+    if (sim.write_fail_at && sim.ops + 1 == sim.write_fail_at) { sim.ops++; return SLY_E_IO; }
     for (size_t s = 0; s < len; s += 4096) {
         if (cut_now()) {
             memset(sim_flash + off + s, 0xFF, 2048);    // a sector half erased
@@ -111,6 +116,7 @@ static int f_program(uint32_t off, const void* buf, size_t len) {
     if (off % 256 || len % 256 || off + len > SIM_FLASH_SIZE) return SLY_E_BADARG;
     if (running_stage1(off, len)) return SLY_E_REFUSED;
     if (sim.fail_writes) return SLY_E_IO;
+    if (sim.write_fail_at && sim.ops + 1 == sim.write_fail_at) { sim.ops++; return SLY_E_IO; }
     if (sim.write_once)
         for (size_t i = 0; i < len; i++)
             if (sim_flash[off + i] != 0xFF) return SLY_E_IO;
@@ -184,6 +190,7 @@ static void f_switch_arch(uint8_t arch) {
 static int f_launch(const sly_image_hdr_t* hdr, uint32_t slot_off, uint32_t slot_size) {
     (void)slot_size;
     if (sim.launch_fails) return SLY_E_UNSUPP;
+    if (sim.launch_fail_slot && sim_port.layout->slot[sim.launch_fail_slot - 1].offset == slot_off) return sim.launch_rc;
     sim.outcome = SIM_BOOTED;
     sim.booted_ram = false;
     sim.booted_arch = sim.arch;

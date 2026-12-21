@@ -36,16 +36,17 @@ typedef struct {
     uint32_t next_off;          /* first never-written record position (or size: full) */
 } scan_t;
 
-static void scan_sector(const sly_platform_t* p, int i, scan_t* out) {
+static int scan_sector(const sly_platform_t* p, int i, scan_t* out) {
     const sly_region_t* r = &p->layout->log[i];
     memset(out, 0, sizeof(*out));
     sly_bcl_sect_t sh;
-    if (sly_flash_read(p, r->offset, &sh, sizeof(sh)) != SLY_OK || !sect_ok(&sh)) return;
+    int rc = sly_flash_read(p, r->offset, &sh, sizeof(sh));
+    if (rc != SLY_OK || !sect_ok(&sh)) return rc;
     out->generation = sh.generation;
     out->next_off = r->size;
     for (uint32_t off = REC; off + REC <= r->size; off += REC) {
         sly_bcl_rec_t rec;
-        if (sly_flash_read(p, r->offset + off, &rec, sizeof(rec)) != SLY_OK) return;
+        if (sly_flash_read(p, r->offset + off, &rec, sizeof(rec)) != SLY_OK) return SLY_E_IO;
         if (blank(&rec, sizeof(rec))) { out->next_off = off; break; }
         // a torn record (bad CRC) is skipped, and its space stays used
         if (rec_ok(&rec) && (!out->valid || (int32_t)(rec.seq - out->newest.seq) > 0)) {
@@ -53,14 +54,19 @@ static void scan_sector(const sly_platform_t* p, int i, scan_t* out) {
             out->valid = true;
         }
     }
+    return SLY_OK;
 }
 
 int sly_bcl_load(sly_bcl_t* b, const sly_platform_t* p) {
     memset(b, 0, sizeof(*b));
     b->port = p;
     scan_t s[2];
-    scan_sector(p, 0, &s[0]);
-    scan_sector(p, 1, &s[1]);
+    if (scan_sector(p, 0, &s[0]) != SLY_OK || scan_sector(p, 1, &s[1]) != SLY_OK) {
+        sly_bcl_default(&b->cur);       // either sector may hold the newest record: no guessing from the other
+        b->unreadable = true;
+        b->sector = -1;
+        return SLY_E_IO;
+    }
     int pick = -1;
     if (s[0].valid && s[1].valid) pick = (int32_t)(s[1].generation - s[0].generation) > 0 ? 1 : 0;
     else if (s[0].valid) pick = 0;
@@ -89,8 +95,18 @@ static int write_rec(const sly_platform_t* p, uint32_t off, const void* rec) {
     return sly_flash_program(p, base, buf, page);
 }
 
+int sly_slot_reinstalled(sly_bcl_t* b, int slot, bool only_damage) {
+    sly_bcl_rec_t r = b->cur;
+    sly_slot_rec_t* s = &r.slot[slot];
+    bool damage = s->bad_reason == SLY_BAD_HASH || s->bad_reason == SLY_BAD_HEADER || s->bad_reason == SLY_BAD_FAULT;
+    if (s->state != SLY_ST_BAD || (only_damage && !damage)) return SLY_OK;
+    memset(s, 0, sizeof(*s));                   // the next decision meets it as a new image
+    return sly_bcl_commit(b, &r);
+}
+
 int sly_bcl_commit(sly_bcl_t* b, const sly_bcl_rec_t* next) {
     const sly_platform_t* p = b->port;
+    if (b->unreadable) return SLY_E_IO;
     sly_bcl_rec_t rec = *next;
     rec.magic = SLY_BCL_REC_MAGIC;
     rec.size = REC;

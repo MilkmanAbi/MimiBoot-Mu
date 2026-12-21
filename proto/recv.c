@@ -155,7 +155,8 @@ int sly_sink_slot_tlvs(void* ctx) {
 int sly_sink_slot_check(void* ctx, const sly_image_hdr_t* hdr) {
     sly_slot_sink_t* s = ctx;
     const sly_slot_def_t* d = &s->p->layout->slot[s->slot];
-    if (sly_image_check_header(s->p, hdr, d->size) != SLY_OK) return SLY_E_CORRUPT;
+    // (the payload is written at SLY_IMG_PAYLOAD_OFF: a header that says elsewhere could never verify)
+    if (sly_image_check_header(s->p, hdr, d->size) != SLY_OK || hdr->payload_offset != SLY_IMG_PAYLOAD_OFF) return SLY_E_CORRUPT;
     if (strncmp(hdr->target, s->p->target, sizeof(hdr->target))) return SLY_E_UNSUPP;
     // a stage 1 only into the stage-1 copy that isn't running, linked for it; nothing else there
     int rc = sly_stage1_accepts(s->p, s->slot, hdr);

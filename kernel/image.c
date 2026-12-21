@@ -57,7 +57,7 @@ int sly_image_read_header(const sly_platform_t* p, int slot, sly_slot_info_t* ou
     if (slot < 0 || slot >= p->layout->n_slots) return SLY_E_BADARG;
     const sly_slot_def_t* r = &p->layout->slot[slot];
 #if CONFIG_IMG_NATIVE
-    if (sly_flash_read(p, r->offset, &out->hdr, sizeof(out->hdr)) != SLY_OK) return SLY_E_IO;
+    if (sly_flash_read(p, r->offset, &out->hdr, sizeof(out->hdr)) != SLY_OK) goto unreadable;
     if (sly_image_check_header(p, &out->hdr, r->size) == SLY_OK) {
         out->header_ok = true;
         out->fmt = SLY_FMT_NATIVE;
@@ -72,15 +72,28 @@ int sly_image_read_header(const sly_platform_t* p, int slot, sly_slot_info_t* ou
 #else
     (void)r;
 #endif
+#if CONFIG_IMG_MCUBOOT || CONFIG_IMG_RAW
+    int rc;
+#endif
 #if CONFIG_IMG_MCUBOOT
-    if (sly_mcuboot_probe(p, slot, out) == SLY_OK) return SLY_OK;
+    if ((rc = sly_mcuboot_probe(p, slot, out)) == SLY_OK) return SLY_OK;
+    if (rc == SLY_E_IO) goto unreadable;
     memset(out, 0, sizeof(*out));
 #endif
 #if CONFIG_IMG_RAW
-    if (sly_raw_probe(p, slot, out) == SLY_OK) return SLY_OK;
+    if ((rc = sly_raw_probe(p, slot, out)) == SLY_OK) return SLY_OK;
+    if (rc == SLY_E_IO) goto unreadable;
     memset(out, 0, sizeof(*out));
 #endif
     return SLY_E_CORRUPT;
+unreadable:
+    memset(out, 0, sizeof(*out));
+    out->unreadable = true;
+    return SLY_E_IO;
+}
+
+void* sly_image_ram(const sly_platform_t* p, uint32_t addr, uint32_t len) {
+    return addr && !(addr & 7u) && p->boot->ram_ptr ? p->boot->ram_ptr(addr, len) : NULL;
 }
 
 static int hash_flash(const sly_platform_t* p, uint32_t off, uint32_t len, uint8_t out[32]) {

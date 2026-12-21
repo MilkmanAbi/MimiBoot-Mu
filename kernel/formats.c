@@ -75,18 +75,20 @@ static bool der_to_raw(const uint8_t* d, uint32_t n, uint8_t out[64]) {
 // Walk one TLV area: [off] = {u16 magic, u16 total incl. this info}, then {u16 type, u16 len, data}...
 static int walk(const sly_platform_t* p, uint32_t base, uint32_t room, uint32_t off, uint16_t magic, uint32_t* total, tlvs_t* t) {
     uint8_t b[4];
-    if (off + 4 > room || sly_flash_read(p, base + off, b, 4) != SLY_OK) return SLY_E_CORRUPT;
+    if (off + 4 > room) return SLY_E_CORRUPT;
+    if (sly_flash_read(p, base + off, b, 4) != SLY_OK) return SLY_E_IO;
     if (le16(b) != magic) return SLY_E_CORRUPT;
     uint32_t tot = le16(b + 2);
     if (tot < 4 || tot > MCUBOOT_TLV_MAX || off + tot > room) return SLY_E_CORRUPT;
     *total = tot;
     for (uint32_t at = off + 4; at < off + tot;) {
-        if (at + 4 > off + tot || sly_flash_read(p, base + at, b, 4) != SLY_OK) return SLY_E_CORRUPT;
+        if (at + 4 > off + tot) return SLY_E_CORRUPT;
+        if (sly_flash_read(p, base + at, b, 4) != SLY_OK) return SLY_E_IO;
         uint16_t type = le16(b), len = le16(b + 2);
         at += 4;
         if (at + len > off + tot) return SLY_E_CORRUPT;
         if (type == TLV_SHA256 && len == 32) { if (sly_flash_read(p, base + at, t->sha256, 32)) return SLY_E_IO; t->sha = true; }
-        else if (type == TLV_ED25519 && len == 64) { if (sly_flash_read(p, base + at, t->sig64, 64)) return SLY_E_IO; t->sig = true; }
+        else if (type == TLV_ED25519 && len == 64) { if (sly_flash_read(p, base + at, t->sig64, 64)) return SLY_E_IO; t->sig = true; t->ecdsa = false; }
         else if (type == TLV_ECDSA_SIG && len >= 8 && len <= 72 && !t->sig) {
             uint8_t der[72];
             if (sly_flash_read(p, base + at, der, len)) return SLY_E_IO;
@@ -122,10 +124,12 @@ int sly_mcuboot_probe(const sly_platform_t* p, int slot, sly_slot_info_t* out) {
     tlvs_t t;
     memset(&t, 0, sizeof t);
     uint32_t ptot = 0, utot = 0;
+    int rc;
     if (prot) {
-        if (walk(p, r->offset, r->size, tlv_off, MCUBOOT_TLV_PROT_INFO, &ptot, &t) != SLY_OK || ptot != prot) return SLY_E_CORRUPT;
+        if ((rc = walk(p, r->offset, r->size, tlv_off, MCUBOOT_TLV_PROT_INFO, &ptot, &t)) != SLY_OK) return rc;
+        if (ptot != prot) return SLY_E_CORRUPT;
     }
-    if (walk(p, r->offset, r->size, tlv_off + prot, MCUBOOT_TLV_INFO, &utot, &t) != SLY_OK) return SLY_E_CORRUPT;
+    if ((rc = walk(p, r->offset, r->size, tlv_off + prot, MCUBOOT_TLV_INFO, &utot, &t)) != SLY_OK) return rc;
     if (t.enc || t.pure || !t.sha) return SLY_E_UNSUPP;   // need a SHA-256 digest; no encryption, no pure signatures
 
     sly_image_hdr_t* x = &out->hdr;
@@ -187,7 +191,8 @@ int sly_raw_probe(const sly_platform_t* p, int slot, sly_slot_info_t* out) {
     if (slot < 0 || slot >= p->layout->n_slots) return SLY_E_BADARG;
     const sly_slot_def_t* r = &p->layout->slot[slot];
     uint32_t v[2];
-    if (r->size < 1024 || sly_flash_read(p, r->offset, v, sizeof v) != SLY_OK) return SLY_E_IO;
+    if (r->size < 1024) return SLY_E_CORRUPT;
+    if (sly_flash_read(p, r->offset, v, sizeof v) != SLY_OK) return SLY_E_IO;
     // initial SP: word aligned, not blank; reset vector: a Thumb address, not blank
     if (v[0] == 0xFFFFFFFFu || v[0] == 0 || (v[0] & 3) || v[1] == 0xFFFFFFFFu || !(v[1] & 1)) return SLY_E_CORRUPT;
     uint8_t buf[256];

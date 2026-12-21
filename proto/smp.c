@@ -333,6 +333,9 @@ static int update_slot(const sly_platform_t* p, const sly_bcl_t* log) {
     for (int i = 0; i < p->layout->n_slots && n < 2; i++)
         if (sly_slot_role(p, i) == SLY_ROLE_AB) ab[n++] = i;
     if (n < 2) return ab[0];
+    // not over a good image when the other one isn't (whatever "active" says)
+    bool g0 = log->cur.slot[ab[0]].state == SLY_ST_GOOD, g1 = log->cur.slot[ab[1]].state == SLY_ST_GOOD;
+    if (g0 != g1) return g0 ? ab[1] : ab[0];
     return log->cur.active == ab[0] ? ab[1] : ab[0];
 }
 
@@ -512,7 +515,7 @@ static int feed(const sly_platform_t* p, uint32_t at, const uint8_t* data, uint3
     return 0;
 }
 
-static int image_upload(const sly_platform_t* p, const sly_bcl_t* log, const req_t* q, int* mgmt) {
+static int image_upload(const sly_platform_t* p, sly_bcl_t* log, const req_t* q, int* mgmt) {
     *mgmt = E_INVAL;
     if (!q->has_off || !q->has_data) return IE_INVALID_OFFSET;
     if (q->off == 0) {                                  // (re)start
@@ -550,6 +553,7 @@ static int image_upload(const sly_platform_t* p, const sly_bcl_t* log, const req
         up.on = false;
         sly_aes_clear(&sly_upload_key);
         if ((rc = finish(p)) != 0) { *mgmt = E_CORRUPT; return rc; }
+        sly_slot_reinstalled(log, up.slot, false);       // the same image as one that went bad: another chance
     }
     rsp_n = 8;
     put_map(done && up.has_sha ? 2 : 1);
@@ -574,6 +578,13 @@ static int image_state(const sly_platform_t* p, sly_bcl_t* log, const req_t* q, 
             continue;
         sly_bcl_rec_t r = log->cur;
         sly_slot_rec_t* s = &r.slot[i];
+        // "test" of an image already confirmed changes nothing (as in MCUboot): it isn't put on trial
+        if (!q->confirm && s->state == SLY_ST_GOOD && s->image_id == sly_image_id(&in.hdr)) return 0;
+        // confirmed, it is what the board falls back to and moves the rollback floor: check it first
+        if (q->confirm && (sly_image_check_sig(p, &in) != SLY_OK || sly_image_verify(p, i, &in) != SLY_OK)) {
+            *mgmt = E_BADSTATE;
+            return IE_INVALID_HASH;
+        }
         s->image_id = sly_image_id(&in.hdr);
         s->bad_reason = SLY_BAD_NONE;
         if (q->confirm) {

@@ -99,7 +99,8 @@ void sly_config_builtin(const sly_platform_t *p, sly_config_t *c) {
     memset(c, 0, sizeof(*c));
     c->timeout_s = -1;
     add_entry(c, "os", "A/B (newest good image)", SLY_SLOT_AB);
-    add_entry(c, "recovery", "golden recovery image", SLY_SLOT_GOLDEN);
+    if (sly_slot_role(p, SLY_SLOT_GOLDEN) == SLY_ROLE_GOLDEN)
+        add_entry(c, "recovery", "golden recovery image", SLY_SLOT_GOLDEN);
     for (int i = 0; i < p->layout->n_slots; i++) {
         if (p->layout->slot[i].role != SLY_ROLE_AUX)
             continue;

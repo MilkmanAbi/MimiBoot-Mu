@@ -268,6 +268,29 @@ int main(void) {
     CHECK(o != SIM_BOOTED || sim.booted_slot != SLY_SLOT_A, "a damaged MCUboot RAM-load image doesn't start");
 #endif
 
+    // image_ok in the trailer of an image that isn't what its digest says: nothing of it may count
+    // (BUGS.md 12: it became the active image and raised the rollback floor before anything was checked)
+    sim_reset();
+    put_mcuboot_seccnt(SLY_SLOT_A, 0x7FFFFFF0, -1);
+    put_trailer(SLY_SLOT_A, 8, 0x01);
+    sim_flash[sim_port.layout->slot[SLY_SLOT_A].offset + 0x200 + 9] ^= 0x01;
+    sim_power_on();
+    {
+        sly_bcl_t lg;
+        sly_bcl_load(&lg, &sim_port);
+        CHECK(lg.cur.min_security == 0 || CONFIG_BOOT_VERIFY == CONFIG_BOOT_VERIFY_NEVER,
+              "a damaged 'confirmed' image doesn't raise the floor (%u)", (unsigned)lg.cur.min_security);
+    }
+    sim_reset();
+    put_mcuboot_seccnt(SLY_SLOT_A, 5, -1);
+    put_trailer(SLY_SLOT_A, 8, 0x01);
+    CHECK(sim_power_on() == SIM_BOOTED && sim.booted_slot == SLY_SLOT_A, "an intact confirmed one boots");
+    {
+        sly_bcl_t lg;
+        sly_bcl_load(&lg, &sim_port);
+        CHECK(!CONFIG_ANTI_ROLLBACK || lg.cur.min_security == 5, "... and raises it (%u)", (unsigned)lg.cur.min_security);
+    }
+
     // anything that isn't a trailer magic is ignored
     sim_reset();
     put_mcuboot(SLY_SLOT_A, 6);

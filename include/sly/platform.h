@@ -111,8 +111,11 @@ typedef struct sly_trust {
 
 /* An erasable, programmable store: internal flash, an SPI NOR chip, ...
  * Offsets are from the device's start. erase/program take whole erase units /
- * pages (the kernel aligns); read takes anything. */
+ * pages (the kernel aligns); read takes anything.
+ * erase and program report SLY_OK only for what they then found in the flash:
+ * a driver reads back (the boot log believes it). */
 #define SLY_NO_XIP 0xFFFFFFFFu
+#define SLY_READ_TRIES 3        /* a chip on a bus can miss a read: asked again before anyone draws conclusions */
 typedef struct sly_flash sly_flash_t;
 struct sly_flash {
     const char* name;
@@ -137,10 +140,13 @@ typedef struct sly_watchdog {
     void (*arm)(uint32_t ms);               /* for trial boots */
     void (*disarm)(void);                   /* stop it, or (when it can't be stopped) feed it */
     /* feed it if it runs, including one the last app started (STM32, nRF and SAM D
-     * watchdogs survive a soft reset and can't be stopped): the kernel calls this
-     * through long checks, hashing images and verifying signatures */
+     * watchdogs can't be stopped; nRF's survives a soft reset, and an STM32 set to a
+     * hardware watchdog starts it at power-on): the kernel calls this through long
+     * checks, hashing images and verifying signatures */
     void (*feed)(void);
 } sly_watchdog_t;
+
+#define SLY_FAULT_ELSEWHERE (-2)
 
 /* The chip as a whole: time, resets, power, randomness, the menu key */
 typedef struct sly_sys {
@@ -152,7 +158,8 @@ typedef struct sly_sys {
     const char* (*reset_reason)(void);      /* for people */
     /* the slot whose check was running when the CPU faulted before the last
      * reset (the fault handler leaves a note and resets), or -1. Reading it
-     * clears it. The kernel marks that slot bad. */
+     * clears it. The kernel marks that slot bad. SLY_FAULT_ELSEWHERE: the CPU
+     * faulted, but not while checking a slot. */
     int (*fault_slot)(void);
     int (*random)(void* buf, size_t len);   /* hardware random bytes (SLY_OK), for console unlock challenges */
     bool (*button)(void);                   /* the "open the menu" key */
@@ -211,9 +218,7 @@ static inline void sly_wdt_feed(const sly_platform_t* p) {
 }
 
 /* the layout's flash */
-static inline int sly_flash_read(const sly_platform_t* p, uint32_t off, void* buf, size_t len) {
-    return p->flash->read(p->flash, off, buf, len);
-}
+int sly_flash_read(const sly_platform_t* p, uint32_t off, void* buf, size_t len);    /* up to SLY_READ_TRIES times (kernel/platform.c) */
 static inline int sly_flash_erase(const sly_platform_t* p, uint32_t off, size_t len) {
     return p->flash->erase(p->flash, off, len);
 }

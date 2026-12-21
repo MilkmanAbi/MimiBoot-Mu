@@ -145,7 +145,7 @@ static void cmd_info(const sly_platform_t* p, const sly_bcl_t* log, sly_slot_inf
     const sly_image_hdr_t* h = &info[i].hdr;
     char ver[16];
     fmt_version(ver, sizeof(ver), h->version);
-    sly_printf(p, "  name      %s\n  version   %s   security %lu\n", h->name, ver, (unsigned long)h->security_version);
+    sly_printf(p, "  name      %.32s\n  version   %s   security %lu\n", h->name, ver, (unsigned long)h->security_version);
     sly_printf(p, "  target    %.16s/%s   load %s", h->target, arch_name(h->arch), h->load_type == SLY_LOAD_CHAIN ? "xip" : "ram");
     if (h->load_type == SLY_LOAD_RAM) sly_printf(p, " @0x%08lx", (unsigned long)h->load_addr);
     sly_printf(p, "   %lu bytes\n", (unsigned long)h->payload_size);
@@ -442,7 +442,7 @@ static int ram_end(void* ctx) {
 
 _Static_assert(offsetof(sly_slot_sink_t, p) == 0 && offsetof(ram_sink_t, p) == 0, "sinks must start with the port");
 
-static void cmd_recv(const sly_platform_t* p, int slot, bool force) {
+static void cmd_recv(const sly_platform_t* p, sly_bcl_t* log, int slot, bool force) {
     if (sly_slot_role(p, slot) == SLY_ROLE_GOLDEN && !force) {
         put(p, "golden is the recovery image: 'recv g force' (and it must be a newer version)\n");
         return;
@@ -450,7 +450,7 @@ static void cmd_recv(const sly_platform_t* p, int slot, bool force) {
     sly_slot_sink_t sink = { .p = p, .slot = slot };
     sly_recv_t r = { .ctx = &sink, .getc = io_getc, .puts = io_puts, .max_frame = 1024, .where = sly_slot_name(p, slot),
                     .enc_key = p->trust->enc_key, .begin = sly_sink_slot_begin, .data = sly_sink_slot_data, .end = sly_sink_slot_end };
-    sly_recv(&r, NULL);
+    if (sly_recv(&r, NULL) == SLY_OK) sly_slot_reinstalled(log, slot, false);      // asked for by hand: another chance
 }
 
 static void cmd_ramboot(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, const char* args) {
@@ -460,7 +460,7 @@ static void cmd_ramboot(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* c
                     .enc_key = p->trust->enc_key, .begin = ram_begin, .data = ram_data, .end = ram_end };
     sly_image_hdr_t hdr;
     if (sly_recv(&r, &hdr) != SLY_OK) return;
-    sly_printf(p, "starting %s from RAM at 0x%08lx...\n", hdr.name, (unsigned long)hdr.load_addr);
+    sly_printf(p, "starting %.32s from RAM at 0x%08lx...\n", hdr.name, (unsigned long)hdr.load_addr);
     if (p->console->close) p->console->close();
     int rc = sly_boot_ram(p, log, cfg, &hdr, args);
     sly_printf(p, "launch failed (%d)\n", rc);
@@ -864,7 +864,12 @@ static bool shell(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, sl
             } else { put(p, "once <entry|slot> [args...]\n"); continue; }
             if (sly_bcl_commit(log, &r) == SLY_OK && p->sys->reboot) { put(p, "rebooting for one boot of it\n"); p->sys->reboot(); }
         } else if (!strcmp(cmd, "confirm")) {
-            if (!info[slot].header_ok) { put(p, "no image\n"); continue; }
+            // it becomes what the board falls back to, and moves the rollback floor: only if it checks out
+            info[slot].hash_state = info[slot].sig_state = 0;
+            if (sly_image_check_sig(p, &info[slot]) != SLY_OK || sly_image_verify(p, slot, &info[slot]) != SLY_OK) {
+                put(p, "no image there, or it doesn't verify ('verify' says more): not confirmed\n");
+                continue;
+            }
             sly_bcl_rec_t r = log->cur;
             r.slot[slot].state = SLY_ST_GOOD;
             r.slot[slot].bad_reason = SLY_BAD_NONE;
@@ -881,7 +886,7 @@ static bool shell(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, sl
             int n = argc > 2 ? atoi(argv[2]) : CONFIG_TRIES;
             if (n < 1 || n > 255) n = CONFIG_TRIES;
             commit_state(p, log, slot, sly_slot_role(p, slot) == SLY_ROLE_AB ? SLY_ST_TRIAL : SLY_ST_NEW, SLY_BAD_NONE, n);
-        } else if (!strcmp(cmd, "recv")) cmd_recv(p, slot, argc > 2 && !strcmp(argv[2], "force"));
+        } else if (!strcmp(cmd, "recv")) cmd_recv(p, log, slot, argc > 2 && !strcmp(argv[2], "force"));
         else if (!strcmp(cmd, "ramboot")) cmd_ramboot(p, log, cfg, rest(copy, 1));
         else if (!strcmp(cmd, "erase")) {
             sly_printf(p, "erase slot %s? type 'yes': ", sly_slot_name(p, slot));

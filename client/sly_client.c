@@ -322,7 +322,13 @@ int sly_client_install_end(void) {
         if (sly_image_check_sig(port, &info) != SLY_OK)
             return SLY_E_SIGNATURE;
     }
-    return sly_slot_write_header(port, inst.slot, &inst.hdr);
+    int rc = sly_slot_write_header(port, inst.slot, &inst.hdr);
+    sly_bcl_t log;
+    // a copy of this image that was damaged in flash is replaced now. (One that was tried and never
+    // confirmed stays out: an app that keeps fetching it would try it forever.)
+    if (rc == SLY_OK && sly_bcl_load(&log, port) == SLY_OK)
+        sly_slot_reinstalled(&log, inst.slot, true);
+    return rc;
 }
 
 int sly_client_install_sig(const void *sig, size_t len) {
