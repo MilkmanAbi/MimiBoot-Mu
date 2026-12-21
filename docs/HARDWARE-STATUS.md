@@ -1,5 +1,7 @@
 # What has been tested, and how
 
+The short version is [TESTED.md](TESTED.md).
+
 Read this before flashing a board.
 
 > **STM32: keep an ST-Link on SWD while you try a board.** STM32 flash writes

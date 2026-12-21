@@ -1,19 +1,83 @@
 # Slyvixen
 
-A bootloader built like a kernel: one source tree, compiled down for each
-board, with the architecture code, the drivers and the boards kept apart so
-a new chip is mostly a new driver or board file.
+A bootloader for microcontrollers that you configure like the Linux kernel. Pick a
+board, switch features on or off, build. What you don't pick isn't in the binary.
 
-Slyvixen grows out of MimiBoot-Mu. Its 32-bit core (Komorebi) and its 1–2 KB
-AVR core (Lite) now live in one tree: the 32-bit kernel, and a micro kernel
-for boot regions of a few KB, sharing the drivers, the build and the formats.
-Everything MimiBoot-Mu does still works the same way, with the same image,
-log and handoff formats, so its tools and images keep working. That is why a
-few strings in the code still say MimiBoot: they are part of what gets signed
-or sent. What it does is described in
-[docs/MimiBoot-Mu.md](docs/MimiBoot-Mu.md), MimiBoot-Mu's own README.
+<p align="center">
+  <img src="assets/slyvixen-home.png" alt="mu menuconfig: the home screen for a Nucleo-F411RE" width="860">
+</p>
 
-This is a research project, not a product.
+It runs on STM32, Nordic nRF51 and nRF52, SAM D21 and D51, RP2040 and RP2350, classic
+AVRs like the Uno, and RISC-V in QEMU. It can do A/B updates with rollback, signed and
+encrypted images, a boot menu, uploads over serial, updates from an SD card, and keep
+its images on an external flash chip. The smallest builds are 1 to 2 KB.
+
+It's a research project, not a product, and most of it **hasn't run on real hardware
+yet**. [What's been tested, and what hasn't](docs/TESTED.md).
+
+<details>
+<summary><b>More screenshots</b></summary>
+<br>
+
+<p align="center">
+  <img src="assets/slyvixen-boards.png" alt="Picking a board" width="860"><br>
+  <sub>Picking a board.</sub>
+</p>
+
+<p align="center">
+  <img src="assets/slyvixen-slots.png" alt="The slots and updates menu" width="860"><br>
+  <sub>Options say what they do, what they need and roughly what they cost in flash.</sub>
+</p>
+
+<p align="center">
+  <img src="assets/slyvixen-classic.png" alt="The classic Kconfig menu" width="860"><br>
+  <sub>It's real Kconfig underneath: <code>mu menuconfig --classic</code> is the menu you know from the kernel.</sub>
+</p>
+
+<p align="center">
+  <img src="assets/slyvixen-bootloader.png" alt="The bootloader's menu and command line" width="860"><br>
+  <sub>The bootloader itself: its menu and command line, on an nRF51 in QEMU.</sub>
+</p>
+
+</details>
+
+## Getting started
+
+Linux or WSL, with Python 3 and a compiler for your chip.
+
+```
+./mu menuconfig                 # pick a board, change what you like, save
+./mu build
+./mu flash                      # or flash the .hex / .uf2 yourself
+```
+
+Or without the menu:
+
+```
+./mu defconfig nucleo-f411re hobby
+./mu set CARD_UPDATE=y "CARD_PINS=PB3 PB5 PB4 PB6"
+./mu build
+```
+
+`make` and CMake work too. All of it is in [docs/mu.md](docs/mu.md).
+
+The boards' sizes were worked out with Arm GNU Toolchain 15.2 and avr-gcc 7.3
+(Arduino's). Other versions work, but a few of the tighter boards may not fit. RISC-V
+needs riscv64-unknown-elf-gcc with picolibc, the RP boards the Pico SDK 2.2.0.
+
+## Docs
+
+| | |
+|---|---|
+| [TESTED.md](docs/TESTED.md) | what's been tested and what hasn't |
+| [mu.md](docs/mu.md) | the build tool |
+| [OPTIONS.md](docs/OPTIONS.md) | every option |
+| [SD-CARD.md](docs/SD-CARD.md) | updates from an SD card |
+| [EXTERNAL-FLASH.md](docs/EXTERNAL-FLASH.md) | images on an external flash chip |
+| [OS-INTEGRATION.md](docs/OS-INTEGRATION.md) | what an app or OS can ask the bootloader for |
+| [ZEPHYR-FREERTOS.md](docs/ZEPHYR-FREERTOS.md) | Zephyr and FreeRTOS |
+| [SECURITY.md](docs/SECURITY.md) | signatures, rollback, locking, and the limits |
+| [BUGS.md](BUGS.md) | bugs found so far and how they were fixed |
 
 ## The tree
 
@@ -63,48 +127,19 @@ The micro kernel uses the same layout with smaller contracts
 and `kernel/micro/micro.c`, built together with link-time optimisation so the
 split costs no bytes.
 
-## Status
-
-| target | state |
-|---|---|
-| STM32, nRF51/52, SAM D21/D51 (Cortex-M) | from MimiBoot-Mu: every board builds; STM32F405, STM32F100 and nRF51 run in QEMU (86 checks); one Nucleo-F103RB ran MimiBoot-Mu 3.0.0 on hardware |
-| RP2040, RP2350 | build with Pico SDK 2.2.0 (2.3 moved the SDK linker scripts the build edits) |
-| megaAVR (micro kernel) | every board builds at the same size as MimiBoot-Mu Lite (Uno 1604 B); runs in simavr with real avrdude uploads |
-| RISC-V (QEMU virt) | boots in place from flash bank 0 with its slots on bank 1, boot log and uploads through the CFI driver, trial rollback, all in QEMU; built by `mu` from the board's own recipe |
-
-Slots can live on an external SPI flash, so a small chip gets A/B updates and a
-recovery image: [docs/EXTERNAL-FLASH.md](docs/EXTERNAL-FLASH.md). Updates can come
-from a file on an SD card: [docs/SD-CARD.md](docs/SD-CARD.md).
-
-[BUGS.md](BUGS.md) lists every bug found so far, in MimiBoot-Mu's code and since,
-with what it did and the test that keeps it fixed.
-
-## Configuring and building
-
-The configuration is Kconfig: options sit in Kconfig files next to the code
-they switch, boards are directories under `boards/`, chips are described
-under `soc/`. `mu` (MuConfigurator) edits a `.config` and builds it, from a
-menu, the command line, `make`, or CMake. See [docs/mu.md](docs/mu.md).
+## Tests
 
 ```
-./mu defconfig nucleo-f411re hobby     # or: make nucleo-f411re_defconfig
-./mu menuconfig                         # or: make menuconfig
-./mu build                              # or: make
-./mu space                              # where the flash went
+python3 tests/all.py --quick     # about a minute, no cross compilers needed
+python3 tests/all.py             # everything: every board built, QEMU, simavr, CMake
+python3 tests/all.py --fuzz 60   # fuzz the parsers too, 60 s each
 ```
 
-Linux or WSL. The images that MimiBoot-Mu sized its regions for come from Arm
-GNU Toolchain 15.2.rel1 and avr-gcc 7.3 (Arduino's); newer distribution
-compilers make some boards too big for their regions. The RISC-V board needs
-riscv64-unknown-elf-gcc with picolibc.
+## Where it comes from
 
-```
-python3 tests/all.py --quick     # a minute or two: the kernel on a simulated board (power cuts, crypto,
-                                 # flash drivers, features switched off), the tools
-python3 tests/all.py             # and everything else: every board built, QEMU, simavr, CMake, stack depth
-python3 tests/all.py --list      # the suites; name some to run just those
-python3 tests/all.py --fuzz 60   # fuzz the input parsers too, 60 s each
-```
+Slyvixen grew out of MimiBoot-Mu: its 32-bit core and its tiny AVR core, now in one
+tree. Images and tools from there still work, which is why a few strings in the code
+still say MimiBoot. The old README is [here](docs/MimiBoot-Mu.md).
 
 ## License
 
