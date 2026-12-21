@@ -22,8 +22,8 @@ vendored in `tools/kconfig/`).
 | what | where |
 |---|---|
 | options, their defaults and dependencies | `Kconfig` files next to the code they switch (`kernel/Kconfig.slots`, `crypto/Kconfig`, `proto/Kconfig`, ...), arranged into menus by the top-level `Kconfig` |
-| boards | `boards/<vendor>/<board>/`: `Kconfig.board`, `board.toml`, `defconfig` ([boards/README.md](../boards/README.md)) |
-| chips | `soc/<vendor>/<series>/`: `Kconfig.soc`, `<family>.toml` ([soc/README.md](../soc/README.md)) |
+| boards | `boards/<vendor>/<board>/`: `Kconfig.board`, `board.toml`, `defconfig` ([boards/README.md](https://github.com/MilkmanAbi/MimiBoot-Mu/blob/main/boards/README.md)) |
+| chips | `soc/<vendor>/<series>/`: `Kconfig.soc`, `<family>.toml` ([soc/README.md](https://github.com/MilkmanAbi/MimiBoot-Mu/blob/main/soc/README.md)) |
 | small-chip and board defaults | `Kconfig.defconfig` in a board or SoC directory |
 | presets | `configs/<name>.config`: minimal, hobby, product, secure |
 

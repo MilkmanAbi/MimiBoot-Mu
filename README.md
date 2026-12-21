@@ -4,7 +4,7 @@ A bootloader for microcontrollers that you configure like the Linux kernel. Pick
 board, switch features on or off, build. What you don't pick isn't in the binary.
 
 <p align="center">
-  <img src="assets/slyvixen-home.png" alt="mu menuconfig: the home screen for a Nucleo-F411RE" width="860">
+  <img src="docs/assets/slyvixen-home.png" alt="mu menuconfig: the home screen for a Nucleo-F411RE" width="860">
 </p>
 
 It runs on STM32, Nordic nRF51 and nRF52, SAM D21 and D51, RP2040 and RP2350, classic
@@ -20,22 +20,22 @@ yet**. [What's been tested, and what hasn't](docs/TESTED.md).
 <br>
 
 <p align="center">
-  <img src="assets/slyvixen-boards.png" alt="Picking a board" width="860"><br>
+  <img src="docs/assets/slyvixen-boards.png" alt="Picking a board" width="860"><br>
   <sub>Picking a board.</sub>
 </p>
 
 <p align="center">
-  <img src="assets/slyvixen-slots.png" alt="The slots and updates menu" width="860"><br>
+  <img src="docs/assets/slyvixen-slots.png" alt="The slots and updates menu" width="860"><br>
   <sub>Options say what they do, what they need and roughly what they cost in flash.</sub>
 </p>
 
 <p align="center">
-  <img src="assets/slyvixen-classic.png" alt="The classic Kconfig menu" width="860"><br>
+  <img src="docs/assets/slyvixen-classic.png" alt="The classic Kconfig menu" width="860"><br>
   <sub>It's real Kconfig underneath: <code>mu menuconfig --classic</code> is the menu you know from the kernel.</sub>
 </p>
 
 <p align="center">
-  <img src="assets/slyvixen-bootloader.png" alt="The bootloader's menu and command line" width="860"><br>
+  <img src="docs/assets/slyvixen-bootloader.png" alt="The bootloader's menu and command line" width="860"><br>
   <sub>The bootloader itself: its menu and command line, on an nRF51 in QEMU.</sub>
 </p>
 
@@ -66,6 +66,8 @@ The boards' sizes were worked out with Arm GNU Toolchain 15.2 and avr-gcc 7.3
 needs riscv64-unknown-elf-gcc with picolibc, the RP boards the Pico SDK 2.2.0.
 
 ## Docs
+
+Also as a website: https://milkmanabi.github.io/MimiBoot-Mu/
 
 | | |
 |---|---|

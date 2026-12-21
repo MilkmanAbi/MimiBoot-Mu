@@ -1,0 +1,59 @@
+---
+title: Overview
+---
+<h1>Slyvixen</h1>
+
+<p>A bootloader for microcontrollers that you configure like the Linux kernel. Pick a board,
+switch features on or off, build. What you don't pick isn't in the binary.</p>
+
+<figure>
+  <img src="assets/slyvixen-home.png" alt="mu menuconfig: the home screen for a Nucleo-F411RE">
+</figure>
+
+<p>It runs on STM32, Nordic nRF51 and nRF52, SAM D21 and D51, RP2040 and RP2350, classic AVRs like
+the Uno, and RISC-V in QEMU.</p>
+
+<p><strong>Heads up:</strong> it's a research project, and most of it hasn't run on real hardware
+yet. <a href="TESTED.html">What's been tested, and what hasn't</a>.</p>
+
+<h2>What it can do</h2>
+<ul>
+  <li>A/B updates with trial boots and rollback, plus a recovery image</li>
+  <li>Signed images (Ed25519, ECDSA P-256, LMS), encrypted images, rollback protection</li>
+  <li>A boot menu and command line over serial</li>
+  <li>Uploads over serial, from Zephyr's mcumgr tools, or <a href="SD-CARD.html">from an SD card</a></li>
+  <li>Images kept on an <a href="EXTERNAL-FLASH.html">external flash chip</a></li>
+  <li>Zephyr, FreeRTOS and bare-metal firmware</li>
+  <li>1 to 2 KB on an Uno, 30 to 50 KB with everything interesting on a bigger chip</li>
+</ul>
+
+<h2>Getting started</h2>
+<p>Linux or WSL, with Python 3 and a compiler for your chip.</p>
+<pre><code>git clone https://github.com/MilkmanAbi/MimiBoot-Mu.git
+cd MimiBoot-Mu
+./mu menuconfig     # pick a board, change what you like, save
+./mu build
+./mu flash          # or flash the .hex / .uf2 yourself</code></pre>
+<p><a href="mu.html">More about the build tool</a>, and <a href="OPTIONS.html">every option</a>.</p>
+
+<h2>Screenshots</h2>
+<figure>
+  <img src="assets/slyvixen-boards.png" alt="Picking a board">
+  <figcaption>Picking a board.</figcaption>
+</figure>
+<figure>
+  <img src="assets/slyvixen-slots.png" alt="The slots and updates menu">
+  <figcaption>Options say what they do, what they need and roughly what they cost in flash.</figcaption>
+</figure>
+<figure>
+  <img src="assets/slyvixen-classic.png" alt="The classic Kconfig menu">
+  <figcaption>It's real Kconfig underneath: <code>mu menuconfig --classic</code>.</figcaption>
+</figure>
+<figure>
+  <img src="assets/slyvixen-bootloader.png" alt="The bootloader's menu and command line">
+  <figcaption>The bootloader itself, on an nRF51 in QEMU.</figcaption>
+</figure>
+
+<h2>Where it comes from</h2>
+<p>Slyvixen grew out of MimiBoot-Mu and lives in the same repository, history included. Images and
+tools from MimiBoot-Mu still work with it.</p>

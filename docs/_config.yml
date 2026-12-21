@@ -1,0 +1,34 @@
+title: Slyvixen
+description: "A bootloader for microcontrollers that you configure like the Linux kernel."
+baseurl: /MimiBoot-Mu
+repo: https://github.com/MilkmanAbi/MimiBoot-Mu
+markdown: kramdown
+kramdown:
+  input: GFM
+  hard_wrap: false
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
+nav:
+  - title: Overview
+    url: /
+  - title: What's been tested
+    url: /TESTED.html
+  - title: The build tool (mu)
+    url: /mu.html
+  - title: Every option
+    url: /OPTIONS.html
+  - title: Updates from an SD card
+    url: /SD-CARD.html
+  - title: External flash
+    url: /EXTERNAL-FLASH.html
+  - title: Apps and OSes
+    url: /OS-INTEGRATION.html
+  - title: Zephyr and FreeRTOS
+    url: /ZEPHYR-FREERTOS.html
+  - title: Security
+    url: /SECURITY.html
+  - title: Test details
+    url: /HARDWARE-STATUS.html

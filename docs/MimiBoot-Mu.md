@@ -12,7 +12,7 @@ on or off, and build. The binary contains only what you picked. Change your mind
 rerun it, rebuild.
 
 <p align="center">
-  <img src="../assets/muconfigurator-boards.png" alt="MuConfigurator: picking a board by maker" width="860">
+  <img src="assets/muconfigurator-boards.png" alt="MuConfigurator: picking a board by maker" width="860">
 </p>
 
 <details>
@@ -20,27 +20,27 @@ rerun it, rebuild.
 <br>
 
 <p align="center">
-  <img src="../assets/muconfigurator-nucleo.png" alt="The STMicroelectronics boards, by category" width="860"><br>
+  <img src="assets/muconfigurator-nucleo.png" alt="The STMicroelectronics boards, by category" width="860"><br>
   <sub>A maker's boards, by category, with every board listed on the right.</sub>
 </p>
 
 <p align="center">
-  <img src="../assets/muconfigurator-board-details.png" alt="The Nucleo boards, with how far each has been tested" width="860"><br>
+  <img src="assets/muconfigurator-board-details.png" alt="The Nucleo boards, with how far each has been tested" width="860"><br>
   <sub>Each board says how far it has been tested: <i>hardware</i> ran on a real board, <i>built</i> only compiles.</sub>
 </p>
 
 <p align="center">
-  <img src="../assets/muconfigurator-home.png" alt="The home screen for a Nucleo-F103RB" width="860"><br>
+  <img src="assets/muconfigurator-home.png" alt="The home screen for a Nucleo-F103RB" width="860"><br>
   <sub>The home screen: what the configuration does, a flash gauge against the bootloader's region, and the build.</sub>
 </p>
 
 <p align="center">
-  <img src="../assets/muconfigurator-slots.png" alt="Slots and updates options" width="860"><br>
+  <img src="assets/muconfigurator-slots.png" alt="Slots and updates options" width="860"><br>
   <sub>Slots and updates. Options that depend on another one say so; each shows what it costs in flash.</sub>
 </p>
 
 <p align="center">
-  <img src="../assets/muconfigurator-security.png" alt="Checks and security options" width="860"><br>
+  <img src="assets/muconfigurator-security.png" alt="Checks and security options" width="860"><br>
   <sub>Checks and security, with the help for the selected option on the right.</sub>
 </p>
 
