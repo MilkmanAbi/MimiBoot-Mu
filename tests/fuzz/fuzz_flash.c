@@ -12,6 +12,9 @@
  * bytes go into slot a's handoff buffer as a mailbox (magic, size, image id and
  * CRC made right), slot a counts as the image that ran last, and the boot reads
  * it before deciding (its request goes through the control service's checks).
+ * Built with CONFIG_RUN_SLOT (target "run"), bit 6 puts the slots behind a run slot:
+ * the bytes above for a, b, golden and c are then the run slot, a, b and golden,
+ * and a copy that isn't its image must never be started.
  */
 #include "tests/sim_port.h"
 #include "tests/gen_signed.h"
@@ -121,7 +124,18 @@ int LLVMFuzzerTestOneInput(const uint8_t* d, size_t n) {
         for (int w = 0; w < SLY_FLOOR_COUNT; w++)     // a compaction never lowers a floor
             if (after[w] < fl[w]) __builtin_trap();
     }
+#if CONFIG_RUN_SLOT
+    if (d[0] & 64) {
+        sim_run_slot_mode(true);
+        memset(sim_flash + 0x022000, 0xFF, 0x3000);     // (the last input's copy may have been longer than what is reset above)
+        sim.ran_garbage = false;
+    }
+#endif
     sim_guard(decide, NULL);
+#if CONFIG_RUN_SLOT
+    if (sim.ran_garbage) __builtin_trap();
+    sim_run_slot_mode(false);
+#endif
     sim_two_stage(false, NULL);
     sim_store_two(false);
     sim_trust.require_signature = false;

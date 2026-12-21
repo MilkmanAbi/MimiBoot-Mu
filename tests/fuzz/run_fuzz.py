@@ -6,7 +6,8 @@ UndefinedBehaviorSanitizer (Linux / WSL, clang).
 
 Targets: smp (mcumgr frames, CBOR, uploads), recv (console uploads), config (the
 boot config parser and the decision over it), flash (whatever is in the log,
-config, slot headers, MCUboot TLVs and the protected store, then a boot decision).
+config, slot headers, MCUboot TLVs and the protected store, then a boot decision),
+run (the same with a run slot: what is copied there and started).
 A crash leaves its input in tests/fuzz/crashes/ and the run fails.
 """
 import os
@@ -22,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from mu import kbuild  # noqa: E402
 KERNEL = kbuild.sources("boot", {"KERNEL_FULL"})     # the kernel alone, for the host
-TARGETS = ["smp", "recv", "config", "flash"]
+TARGETS = ["smp", "recv", "config", "flash", "run"]
 FEATURES = ["-DCONFIG_SMP=1", "-DCONFIG_ENCRYPTED_IMAGES=1", "-DCONFIG_REVOKE=1", "-DCONFIG_ECDSA=1", "-DCONFIG_IMG_MCUBOOT=1", "-DCONFIG_IMG_RAW=1", "-DCONFIG_LMS=1"]
 
 
@@ -44,8 +45,11 @@ def seeds(target, d):
     elif target == "config":
         (d / "basic").write_bytes(b"default os\ntimeout 3\nentry os\n title A/B\n slot ab\n args quiet=1\n"
                                   b"entry rescue\n slot g\n arch arm\n")
-    elif target == "flash":
+    elif target in ("flash", "run"):
         hdr = c_arrays(ROOT / "tests/gen_signed.h")["signed_good_hdr"]
+        if target == "run":
+            (d / "image-in-a").write_bytes(b"\x41" + b"\xff" * 0x6000 + hdr)
+            (d / "copy-in-run").write_bytes(b"\x41" + b"\xff" * 0x4000 + hdr + b"\xff" * (0x2000 - len(hdr)) + hdr)
         (d / "image-in-a").write_bytes(b"\x01" + b"\xff" * 0x4000 + hdr)
         # a RAM mailbox asking for the menu (bit 5), then a log and an image like the one above
         import struct
@@ -67,9 +71,10 @@ def main():
     def fuzz(t):
         """-> (is it clean, what to print)"""
         exe = work / f"fuzz_{t}"
-        src = list(KERNEL) + ["tests/sim_port.c", f"tests/fuzz/fuzz_{t}.c"]
+        src = list(KERNEL) + ["drivers/flash/flash-map.c", "tests/sim_port.c", f"tests/fuzz/fuzz_{'flash' if t == 'run' else t}.c"]
+        features = [*(f for f in FEATURES if "IMG_" not in f), "-DCONFIG_RUN_SLOT=1"] if t == "run" else FEATURES
         r = subprocess.run([cc, "-g", "-O1", "-std=c11", "-fsanitize=fuzzer,address,undefined",
-                            "-fno-sanitize-recover=undefined", "-D_GNU_SOURCE", *FEATURES, "-I.", "-Iinclude",
+                            "-fno-sanitize-recover=undefined", "-D_GNU_SOURCE", *features, "-I.", "-Iinclude",
                             *src, "-o", str(exe)], cwd=ROOT, capture_output=True, text=True)
         if r.returncode:
             return False, f"[{t}] build failed\n{r.stdout}{r.stderr}"
