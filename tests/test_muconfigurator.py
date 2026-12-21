@@ -543,6 +543,14 @@ def _each_board(work, jobs: list):
         yield from pool.map(work, jobs)
 
 
+def _shard() -> tuple[int, int]:
+    """--part 1/2: only that share of the builds (all of them without it)"""
+    if "--part" not in sys.argv:
+        return 1, 1
+    a, b = sys.argv[sys.argv.index("--part") + 1].split("/")
+    return int(a), int(b)
+
+
 def _build_board(job) -> tuple[str, bool]:
     """one board's default configuration -> (what to print, did it fail)"""
     from mu import build as mubuild
@@ -651,6 +659,8 @@ def build_variants():
         if t.get("vendor") == "samd":
             variants.append(("usb", {"CONSOLE_USB": True}))
         jobs += [(name, v, opts, str(out)) for v, opts in variants]
+    part, parts = _shard()
+    jobs = jobs[part - 1::parts]
     bad, count = [], {"built": 0, "refused": 0, "failed": 0}
     for line, how, what in _each_board(_build_variant, jobs):
         if line:
@@ -660,7 +670,7 @@ def build_variants():
             bad.append(what)
     print(f"build-variants: {count['built']} built, {count['refused']} refused as too small, {len(bad)} failed"
           + (f" ({', '.join(bad)})" if bad else ""))
-    bad_lms = lms_two_stage(db, out)
+    bad_lms = lms_two_stage(db, out) if part == parts else 0
     shutil.rmtree(out, ignore_errors=True)
     return len(bad) + bad_lms
 

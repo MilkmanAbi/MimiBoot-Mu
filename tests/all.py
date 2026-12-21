@@ -40,7 +40,9 @@ SUITES = {
     "tui": ("the menu in a real terminal", ["tests/tui_smoke.py"], [], True),
     "mu": ("the Kconfig and Kbuild trees, every mu command", ["tests/test_mu.py"], [ARM, AVR], False),
     "boards": ("every board builds and fits", ["tests/test_muconfigurator.py", "--build-all"], [ARM, AVR, RV], False),
-    "variants": ("the boards with two stages, SMP, LMS", ["tests/test_muconfigurator.py", "--build-variants"], [ARM], False),
+    "variants": ("the boards with two stages, SMP, LMS (half of them)",
+                 ["tests/test_muconfigurator.py", "--build-variants", "--part", "1/2"], [ARM], False),
+    "variant2": ("... and the other half", ["tests/test_muconfigurator.py", "--build-variants", "--part", "2/2"], [ARM], False),
     "ext": ("every chip family with its slots on an SPI flash", ["tests/test_muconfigurator.py", "--build-ext"], [ARM], False),
     "pico": ("every Raspberry Pi board, with the Pico SDK", ["tests/test_pico.py"], [ARM, "cmake", "ninja"], False),
     "riscv": ("the RISC-V board in QEMU", ["tests/qemu/test_riscv.py"], [RV, "qemu-system-riscv32"], False),
@@ -52,8 +54,8 @@ SUITES = {
                  [ARM, "qemu-system-arm"], False),
     "qemu-nrf": ("the nRF51 in QEMU: images, console, floors, unlock", ["tests/qemu/test_qemu.py", "nrf-basics", "run-slot"],
                  [ARM, "qemu-system-arm"], False),
-    "qemu-2st": ("... two stages, revoked keys, encryption", ["tests/qemu/test_qemu.py", "two-stage", "revoke", "enc"],
-                 [ARM, "qemu-system-arm"], False),
+    "qemu-2st": ("... two stages", ["tests/qemu/test_qemu.py", "two-stage"], [ARM, "qemu-system-arm"], False),
+    "qemu-key": ("... revoked keys, encryption", ["tests/qemu/test_qemu.py", "revoke", "enc"], [ARM, "qemu-system-arm"], False),
     "qemu-smp": ("... mcumgr, LMS, the boot record", ["tests/qemu/test_qemu.py", "smp", "lms", "record"],
                  [ARM, "qemu-system-arm"], False),
 }
@@ -87,7 +89,7 @@ def main() -> int:
     if unknown:
         p.error(f"no suite {', '.join(unknown)} (there are: {', '.join(SUITES)})")
     # the long ones first, so nobody waits for one that started last
-    slow = ["variants", "qemu-2st", "pico", "qemu-stm", "qemu-smp", "qemu-nrf", "boards", "host"]
+    slow = ["qemu-2st", "variants", "variant2", "qemu-stm", "qemu-key", "pico", "qemu-smp", "qemu-nrf", "boards", "host"]
     names = a.suites or [n for n, s in SUITES.items() if s[3] or not a.quick]
     names = sorted(names, key=lambda n: slow.index(n) if n in slow else len(slow))
     todo = [(n, SUITES[n][1], SUITES[n][2]) for n in names]
