@@ -183,6 +183,28 @@ them ran on a board yet.
     before the erase now, there and for updates from a card, which had it too
     for a few hours (`test_golden_downgrade()`, `tests/test_card.py`).
 
+30. **FIXED (model only): STM32 L4/G0/G4: a torn write in the boot log reset the board forever** (high)
+    Those parts keep an ECC code per double-word. One that a power cut caught
+    half written fails it, and reading it raises an NMI. The fault handler reset
+    the chip; the next boot read the log again, before the menu, and faulted
+    again. Now the bootloader reads the flash through the driver, which claims
+    that NMI (clears ECCD) and returns the unit as zeros: never blank, so never
+    written again, and never a valid record, like a torn unit on flash without
+    ECC. NMIs at any other time still reset. Raised in a comment on the
+    flash-failure write-up. `tests/sim_stm32.c` now models ECC errors (an NMI the
+    driver doesn't claim fails the test); the core's own handling runs under the
+    simulator's ECC mode (below). Not run on a chip.
+
+    The same comment asked for power cuts that tear at every byte, not halfway,
+    and for bits that land at random. The simulator does both now
+    (`test_torn_*` in `tests/run.py`, `--torn` runs only those): every op of
+    config saves, log commits and sector swaps, floor raises and compactions is
+    cut at every byte (or every few), cleanly, with the unit in flight landing
+    bit by bit (only 1 to 0), with those bits reading back differently on every
+    read, and with ECC. Nothing else broke: the CRCs and the "torn record is
+    skipped, its space stays used" rule held. Treating a torn record as free
+    space, the obvious slip, only fails in the ECC mode (checked).
+
 ## Documentation (all fixed)
 
 - docs/ZEPHYR-FREERTOS.md and the IMG_MCUBOOT help said SMP uploads aren't

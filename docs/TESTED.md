@@ -36,6 +36,7 @@ then ran in emulators and simulators only.
 | Upload with mbtool | ✅ | ✅ | ✅ |
 | A/B updates, trial boots, rollback | ✅ | ✅ | ✅ |
 | Power cut at every flash write | ❌ | ❌ | ✅ |
+| ... torn at every byte, bits landing at random, ECC errors | ❌ | ❌ | ✅ |
 | Crash guard, rollback floor | ✅ | ❌ crash guard, ✅ floor | ✅ |
 | Requests from the app (mbctl, client library) | ✅ | ✅ | ✅ |
 | Signatures: Ed25519, P-256, LMS | ✅ | ✅ | ✅ |

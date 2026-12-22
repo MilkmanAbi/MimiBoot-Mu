@@ -138,6 +138,10 @@ the installing on the simulated board with file systems made by mkfs.fat and mto
   read back, so a driver that doesn't work fails with SLY_E_IO instead of corrupting
   anything, but on those families treat the boot log, trials and uploads as
   untested. Test on a board you can recover with ST-LINK first.
+- **STM32 L4/G0/G4 ECC errors** (a torn write: the NMI is taken and the unit reads
+  as zeros) are handled in `tests/sim_stm32.c`'s model only. That the NMI comes
+  right after the load and the read can carry on after it is from ST's manuals
+  and EEPROM-emulation code, not seen on a chip.
 - STM32 pins, clock, USART, IWDG, reset-cause flags and the ROM loader jump ran on
   the F103 only. The L4 HSI16 switch, LPUART and the other families' GPIO and
   USART layouts: never on hardware.

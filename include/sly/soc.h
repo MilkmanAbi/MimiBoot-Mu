@@ -74,6 +74,10 @@ void sim_wr(uint32_t a, uint32_t v, unsigned bits);
 
 /* ---- flash: offsets from SLY_FLASH_BASE; erase rounds out to whole erase units -------- */
 int  mcu_flash_erase(uint32_t off, size_t len);
+/* STM32 L4/G0/G4: reads that survive a unit failing its ECC (it reads as zeros),
+ * and the NMI handler's question "was that one of those?" (it then returns) */
+int  mcu_flash_read(uint32_t off, void* buf, size_t len);
+bool mcu_flash_nmi(void);
 int  mcu_flash_program(uint32_t off, const void* buf, size_t len);
 
 /* ---- the rest is only needed by the bootloader, not by the app-side client -------------- */

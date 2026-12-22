@@ -34,11 +34,20 @@
  *                   MimiBoot-Mu, no handoff needed; menu, entry, slot, flash mode, ROM only.
  * The older calls stay: sly_client_request() writes the log directly (always works),
  * sly_client_control() / sly_client_reboot_*() go through the control service.
+ *
+ * STM32 L4/G0/G4: a double-word a power cut left half written fails its ECC, and
+ * reading it (the log, say) raises an NMI, in your vector table. The library reads
+ * through the flash driver, which makes such a unit read as zeros (skipped like any
+ * torn record) if your NMI handler asks it first:
+ *     void NMI_Handler(void) { if (mcu_flash_nmi()) return; ... your own ... }
+ * (mcu_flash_nmi() is false for any NMI that isn't one of those reads.)
  */
 #ifndef SLYVIXEN_CLIENT_H
 #define SLYVIXEN_CLIENT_H
 
 #include "sly/kernel.h"
+
+bool mcu_flash_nmi(void);    /* STM32 L4/G0/G4: for your NMI handler (above); elsewhere it doesn't exist */
 
 typedef struct {
     int slot;  /* the slot this image runs from (SLY_SLOT_NONE: not booted by MimiBoot-Mu) */

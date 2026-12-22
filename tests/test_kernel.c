@@ -1625,7 +1625,7 @@ static int replay(void (*fn)(void*), const uint8_t* start, const char* what, uin
     *total = sim.ops;
     int bad = 0;
     for (uint32_t cut = 1; cut <= *total; cut++) {
-        memcpy(sim_flash, start, SIM_FLASH_SIZE);
+        sim_flash_load(start);
         sim.ops = 0;
         sim.cut_at = cut;
         sim_guard(fn, NULL);
@@ -2799,6 +2799,25 @@ static void test_unaligned_handoff(void) {
     memcpy(&m, sim_ram + 0x21001, 4);
     CHECK(m == 0, "and without a boot record (%08x)", (unsigned)m);
     CHECK(boot() == SLY_SLOT_A, "the next boot doesn't look for a mailbox there (UBSan: alignment)");
+    // every misalignment, of either address, while the other one is fine: the sim's
+    // RAM is aligned like the target's, so UBSan stops at any access an M0 would fault on
+    int used = 0, wrong = 0;
+    for (uint32_t which = 0; which < 2; which++)
+        for (uint32_t mis = 0; mis < 8; mis++) {
+            sim_reset();
+            uint32_t ho = SIM_RAM_BASE + 0x20000 + (which == 0 ? mis : 0), rec = SIM_RAM_BASE + 0x21000 + (which == 1 ? mis : 0);
+            sly_image_hdr_t g = make_header_ex("odd", SLY_VERSION(1, 0, 0), 0, size, 0, SLY_ARCH_ARM, SLY_LOAD_CHAIN, 0, ho);
+            g.handoff_size = SLY_HANDOFF_V2_SIZE;
+            g.record_addr = rec;
+            sly_image_seal(&g);
+            put_image(SLY_SLOT_A, &g);
+            bool ok = boot() == SLY_SLOT_A && boot() == SLY_SLOT_A;
+            uint32_t at = (which == 0 ? ho : rec) - SIM_RAM_BASE;
+            memcpy(&m, sim_ram + at, 4);
+            if (!ok || (mis == 0) != (m != 0)) wrong++;
+            used += mis == 0 && m != 0;
+        }
+    CHECK(wrong == 0 && used == 2, "handoff and boot record at every misalignment: never touched, boots (%d wrong)", wrong);
 }
 
 static void test_read_errors(void) {
@@ -3207,10 +3226,305 @@ static void test_run_slot_rules(void) {
     CHECK(sly_config_parse(&sim_port, "entry x\nslot run\n", 17, &cfg, err, sizeof err) != SLY_OK || cfg.errors, "no config entry for it");
 }
 
+// ---------------------------------------------------------------------------
+// torn writes: the power cut at every byte of a write, with the bits in flight
+// landing at random, reading back differently each time, or failing their ECC
+// ---------------------------------------------------------------------------
+
+typedef struct { const char* name; uint8_t tear; bool ecc; } tear_t;
+static const tear_t tears[] = {
+    { "clean", SIM_TEAR_CLEAN, false }, { "noise", SIM_TEAR_NOISE, false },
+    { "weak", SIM_TEAR_WEAK, false }, { "ecc", SIM_TEAR_NOISE, true },
+};
+#define N_TEARS (sizeof tears / sizeof tears[0])
+
+static uint32_t torn_seen[N_TEARS];             /* reads that got a guess or an ECC error, per kind */
+
+static void tear_set(const tear_t* t, int32_t keep, uint32_t seed) {
+    sim.tear = t->tear;
+    sim.ecc = t->ecc;
+    sim.tear_keep = keep;
+    sim.seed = seed * 2654435761u + 1;
+}
+
+static void cut_program_fn(void* ctx) {
+    const uint8_t* b = ctx;
+    sly_flash_program(&sim_port, 0x1F0000, b, 256);
+}
+
+static void test_torn_model(void) {
+    printf("torn writes: the model (a cut program only clears bits it was clearing)\n");
+    static uint8_t want[256], old[256], got[256];
+    int bad = 0, weak_seen = 0, ecc_seen = 0, partial = 0;
+    for (unsigned t = 0; t < N_TEARS; t++)
+        for (int32_t k = 0; k <= 256; k++) {
+            // (ECC flash: over a blank unit, the only kind it writes)
+            for (int i = 0; i < 256; i++) { want[i] = (uint8_t)(i * 37 + 11); old[i] = tears[t].ecc ? 0xFF : (uint8_t)(0xF0 | i); }
+            sim_reset();
+            sly_flash_program(&sim_port, 0x1F0000, old, 256);
+            tear_set(&tears[t], k, (uint32_t)k);
+            sim.cut_at = sim.ops + 1;
+            if (sim_guard(cut_program_fn, want) != SIM_POWERCUT) { bad++; continue; }
+            sim.cut_at = 0;
+            sly_flash_read(&sim_port, 0x1F0000, got, 256);
+            unsigned u = tears[t].ecc ? 8 : 4, a = (unsigned)k - (unsigned)k % u;
+            for (unsigned i = 0; i < 256; i++) {
+                uint8_t done = old[i] & want[i];
+                bool zeroed = tears[t].ecc && i / 8 == a / 8 && (unsigned)k < 256 && got[i] == 0;
+                if (zeroed) { ecc_seen++; continue; }
+                bool settled = tears[t].tear == SIM_TEAR_CLEAN ? i < (unsigned)k : i < a;
+                bool flight = !settled && i >= a && i < a + u;
+                if (settled ? got[i] != done : !flight ? got[i] != old[i]
+                            : (got[i] & ~old[i]) || ((old[i] & ~got[i]) & ~(old[i] & ~want[i]))) {
+                    if (bad++ < 5) printf("    %s k=%d byte %u: old %02x want %02x got %02x\n", tears[t].name, k, i, old[i], want[i], got[i]);
+                }
+                if (flight && got[i] != old[i] && got[i] != done) partial++;
+            }
+            if (tears[t].tear == SIM_TEAR_WEAK) {
+                uint32_t w = sim.weak_reads;
+                for (int n = 0; n < 4; n++) sly_flash_read(&sim_port, 0x1F0000, got, 256);
+                weak_seen += sim.weak_reads > w;
+            }
+        }
+    CHECK(bad == 0, "every byte position, 4 kinds: settled bytes written, later ones untouched, the unit in flight between (%d bad)", bad);
+    CHECK(partial > 100 && weak_seen > 200 && ecc_seen > 0, "and it does tear: %d half-landed bytes, %d unstable reads, %d ECC zeros",
+          partial, weak_seen, ecc_seen);
+    sim_reset();
+    sim.ecc = true;
+    for (int i = 0; i < 256; i++) old[i] = (uint8_t)(0xF0 | i);
+    sly_flash_program(&sim_port, 0x1F0000, old, 256);
+    CHECK(sly_flash_program(&sim_port, 0x1F0000, want, 256) == SLY_E_IO, "ECC: a unit written once can't be written again");
+    memset(got, 0xFF, sizeof got);
+    memcpy(got, old, 16);
+    CHECK(sly_flash_program(&sim_port, 0x1F0000, got, 256) == SLY_OK, "... but writing what it holds, or ones, is fine");
+}
+
+// a save of v2 over sample_cfg, cut at op `cut` with the tear as set
+static bool torn_cfg_case(uint32_t cut, const tear_t* t, int32_t k, const char* v2, bool* reached) {
+    sly_config_t c;
+    sim_reset();
+    save_cfg(sample_cfg);
+    tear_set(t, k, cut * 977 + (uint32_t)k);
+    sim.ops = 0;
+    sim.cut_at = cut;
+    jmp_buf here;
+    jmp_buf* prev = sim.jmp;
+    sim.jmp = &here;
+    volatile bool done = false;
+    if (!setjmp(here)) { save_cfg(v2); done = true; }
+    sim.jmp = prev;
+    sim.cut_at = 0;
+    *reached = !done;
+    for (int n = 0; n < 3; n++) {                        // weak bits: every read must agree
+        sly_config_load(&sim_port, &c);
+        bool is_old = c.n == 3, is_new = c.n == 1 && !strcmp(c.e[0].name, "b2");
+        if (!(is_old || is_new) || (done && !is_new)) return false;
+    }
+    torn_seen[t - tears] += sim.weak_reads + sim.ecc_hits;
+    // and the next save works
+    if (save_cfg(v2) != SLY_OK || sly_config_load(&sim_port, &c) != SLY_OK || c.n != 1) return false;
+    return true;
+}
+
+static void test_torn_config(void) {
+    printf("torn writes: config saves, cut at every op and every byte\n");
+    const char* v2 = "default b2\nentry b2\n slot b\n";
+    for (unsigned t = 0; t < N_TEARS; t++) {
+        int bad = 0, cases = 0;
+        torn_seen[t] = 0;
+        for (uint32_t cut = 1; cut <= 12; cut++) {
+            bool reached = true;
+            for (int32_t k = 0; k <= 256 && reached; k += (t == 0 ? 1 : 3)) {
+                if (!torn_cfg_case(cut, &tears[t], k, v2, &reached)) {
+                    if (bad++ < 5) printf("    %s: cut at op %u, %d bytes through\n", tears[t].name, cut, k);
+                }
+                cases += reached;
+            }
+        }
+        CHECK(bad == 0 && cases > 100 && (t < 2 || torn_seen[t]), "%s: the old or the new config, every read, and the next save works (%d cases, %d bad)",
+              tears[t].name, cases, bad);
+        printf("    %-5s %5d cut points, %u reads hit a torn unit\n", tears[t].name, cases, torn_seen[t]);
+    }
+}
+
+// 40 commits, through two sector swaps (16 records a sector)
+typedef struct { sly_bcl_t* b; uint32_t before, done; } commits_t;
+static void commits_fn(void* ctx) {
+    commits_t* c = ctx;
+    for (uint32_t i = 1; i <= 40; i++) {
+        sly_bcl_rec_t r = c->b->cur;
+        r.min_security = c->before + i;
+        if (sly_bcl_commit(c->b, &r) == SLY_OK) c->done = c->before + i;
+    }
+}
+
+static void test_torn_log(void) {
+    printf("torn writes: log commits and sector swaps, cut at every byte\n");
+    static uint8_t start[SIM_FLASH_SIZE];
+    good_a();
+    memcpy(start, sim_flash, sizeof start);
+    for (unsigned t = 0; t < N_TEARS; t++) {
+        int bad = 0, cases = 0;
+        uint32_t hits = 0;
+        for (uint32_t cut = 1; cut <= 40; cut++) {
+            for (int32_t k = 0; k <= 256; k += (t == 0 ? 1 : 5)) {
+                sim_reset();
+                sim_flash_load(start);
+                sly_bcl_t b;
+                sly_bcl_load(&b, &sim_port);
+                uint32_t before = b.cur.min_security;
+                tear_set(&tears[t], k, cut * 131 + (uint32_t)k);
+                sim.ops = 0;
+                sim.cut_at = cut;
+                commits_t cm = { &b, before, before };
+                sim_outcome_t o = sim_guard(commits_fn, &cm);
+                sim.cut_at = 0;
+                if (o != SIM_POWERCUT) continue;
+                uint32_t done = cm.done;
+                cases++;
+                bool ok = true;
+                for (int n = 0; n < 3 && ok; n++) {
+                    sly_bcl_load(&b, &sim_port);
+                    ok = !b.fresh && !b.unreadable && (b.cur.min_security == done || b.cur.min_security == done + 1);
+                }
+                // the next commits land and stick
+                uint32_t now = b.cur.min_security;
+                for (uint32_t i = 1; i <= 3 && ok; i++) {
+                    sly_bcl_rec_t r = b.cur;
+                    r.min_security = now + i;
+                    ok = sly_bcl_commit(&b, &r) == SLY_OK;
+                }
+                for (int n = 0; n < 3 && ok; n++) {
+                    sly_bcl_load(&b, &sim_port);
+                    ok = b.cur.min_security == now + 3;
+                }
+                hits += sim.ecc_hits + sim.weak_reads;
+                torn_seen[t] += sim.ecc_hits + sim.weak_reads;
+                if (!ok && bad++ < 5)
+                    printf("    %s: cut at op %u, %d bytes through: log says %u, last done %u\n", tears[t].name, cut, k,
+                           b.cur.min_security, done);
+            }
+        }
+        CHECK(bad == 0 && cases > 300 && (t < 2 || hits), "%s: the last state or the one being written, and the log goes on (%d cases, %d bad, %u torn reads)",
+              tears[t].name, cases, bad, hits);
+        printf("    %-5s %5d cut points, %u reads hit a torn unit\n", tears[t].name, cases, hits);
+    }
+}
+
+static void test_torn_floors(void) {
+    printf("torn writes: floor raises and store compactions, cut at every byte\n");
+    for (unsigned t = 0; t < N_TEARS; t++) {
+        int bad = 0;
+        for (int32_t k = 0; k <= 16; k++)
+            for (uint32_t seed = 0; seed < 8; seed++) {
+                sim_reset();
+                raise_t a = { SLY_FLOOR_SECURITY, 5, 0 };
+                raise_fn(&a);
+                tear_set(&tears[t], k, seed);
+                sim.cut_at = sim.ops + 1;
+                raise_t torn = { SLY_FLOOR_SECURITY, 9, 0 };
+                sim_guard(raise_fn, &torn);
+                sim.cut_at = 0;
+                bool ok = true;
+                for (int n = 0; n < 3 && ok; n++) { uint32_t f = hw_floor(SLY_FLOOR_SECURITY); ok = f == 5 || f == 9; }
+                raise_t again = { SLY_FLOOR_SECURITY, 9, 0 };
+                raise_fn(&again);
+                for (int n = 0; n < 3 && ok; n++) ok = again.rc == SLY_OK && hw_floor(SLY_FLOOR_SECURITY) == 9;
+                raise_t more = { SLY_FLOOR_SECURITY, 10, 0 };
+                raise_fn(&more);
+                ok = ok && more.rc == SLY_OK && hw_floor(SLY_FLOOR_SECURITY) == 10;
+                if (!ok && bad++ < 5) printf("    %s raise, %d bytes through: floor %u, rc %d/%d\n", tears[t].name, k,
+                                             hw_floor(SLY_FLOOR_SECURITY), again.rc, more.rc);
+            }
+        CHECK(bad == 0, "%s: a torn raise leaves 5 or 9, never less, and the next raises land (%d bad)", tears[t].name, bad);
+    }
+
+    uint32_t ida, idb;
+    char why[160];
+    static uint8_t snap[SIM_FLASH_SIZE];
+    for (unsigned t = 0; t < N_TEARS; t++) {
+        store_scene(&ida, &idb);
+        uint32_t v, fl_before = 0;
+        for (v = 1; v <= 200; v++) {                            // the raise that compacts
+            memcpy(snap, sim_flash, sizeof snap);
+            uint32_t e = sim.erases;
+            raise_t r = { SLY_FLOOR_SECURITY, v, 0 };
+            raise_fn(&r);
+            if (sim.erases != e) break;
+            fl_before = v;
+        }
+        int bad = 0, cuts = 0;
+        for (uint32_t op = 1; op < 40; op++) {
+            bool any = false;
+            for (int32_t k = 0; k <= 2048; k += (k < 32 ? 1 : 61)) {
+                sim_flash_load(snap);
+                tear_set(&tears[t], k, op * 7 + (uint32_t)k);
+                sim.cut_at = sim.ops + op;
+                raise_t r = { SLY_FLOOR_SECURITY, v, 0 };
+                sim_outcome_t o = sim_guard(raise_fn, &r);
+                sim.cut_at = 0;
+                if (o != SIM_POWERCUT) break;
+                any = true;
+                cuts++;
+                bool ok = true;
+                for (int n = 0; n < 3 && ok; n++) ok = store_holds(fl_before, ida, idb, why);
+                raise_t again = { SLY_FLOOR_SECURITY, v, 0 };
+                if (ok) { raise_fn(&again); ok = again.rc == SLY_OK && store_holds(v, ida, idb, why); }
+                if (!ok && bad++ < 5) printf("    %s: cut at op %u, %d bytes through: %s\n", tears[t].name, op, k, why);
+            }
+            if (!any) break;
+        }
+        CHECK(bad == 0 && cuts > 100, "%s: a compaction cut anywhere keeps the old or the new store whole (%d cuts, %d bad)",
+              tears[t].name, cuts, bad);
+        sim_two_stage(false, NULL);
+    }
+}
+
+static void test_torn_updates(void) {
+    printf("torn writes: A/B updates, cut at every op, torn in flight\n");
+    good_a();
+    save_cfg("default os\nentry os\n slot ab\n");
+    static uint8_t start[SIM_FLASH_SIZE];
+    memcpy(start, sim_flash, sizeof start);
+    for (unsigned t = 1; t < N_TEARS; t++) {
+        const int32_t keeps[] = { 0, 1, 7, 128, 255 };
+        int bad = 0;
+        uint32_t total = 0;
+        for (unsigned kk = 0; kk < sizeof keeps / sizeof keeps[0]; kk++) {
+            sim_flash_load(start);
+            sim.ops = 0;
+            sim_guard(scenario, NULL);
+            uint32_t n = sim.ops;
+            for (uint32_t cut = 1; cut <= n; cut++) {
+                sim_flash_load(start);
+                tear_set(&tears[t], keeps[kk], cut);
+                sim.ops = 0;
+                sim.cut_at = cut;
+                sim_guard(scenario, NULL);
+                if (!survives(tears[t].name, cut)) bad++;
+                total++;
+            }
+            tear_set(&tears[0], -1, 0);
+        }
+        CHECK(bad == 0, "%s: always boots an intact image, the log kept (%u cuts, %d bad)", tears[t].name, total, bad);
+        sim.tear = SIM_TEAR_CLEAN;
+        sim.ecc = false;
+    }
+}
+
 int main(int argc, char** argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc == 3 && !strcmp(argv[1], "--image")) return boot_file(argv[2]);
     printf("MimiBoot-Mu %s host tests\n", MIMIBOOT_VERSION);
+    if (argc == 2 && !strcmp(argv[1], "--torn")) {         // only the torn-write tests (the slow part)
+        test_torn_model();
+        test_torn_config();
+        test_torn_log();
+        test_torn_floors();
+        test_torn_updates();
+        printf("\n%d checks, %d failed\n", checks, fails);
+        return fails ? 1 : 0;
+    }
     test_hashes();
     test_crypto();
     test_empty();
@@ -3266,6 +3580,11 @@ int main(int argc, char** argv) {
     test_one_failure_app();
     test_active_follows();
     test_fault_elsewhere();
+    test_torn_model();
+    test_torn_config();
+    test_torn_log();
+    test_torn_floors();
+    test_torn_updates();
     printf("\n%d checks, %d failed\n", checks + crypto_checks, fails + crypto_fails);
     return fails + crypto_fails ? 1 : 0;
 }

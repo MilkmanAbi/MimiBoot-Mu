@@ -11,6 +11,11 @@ src=list(KERNEL)+['drivers/flash/flash-map.c','client/sly_client.c','client/sly_
 exe=out/('mimiboot_tests.exe' if os.name=='nt' else 'mimiboot_tests')
 subprocess.run([cc,'-std=c11','-O1','-g','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-D_CRT_SECURE_NO_WARNINGS','-DCONFIG_ECDSA=1','-DCONFIG_SMP=1','-DCONFIG_ENCRYPTED_IMAGES=1','-DCONFIG_REVOKE=1','-DCONFIG_BOOT_RECORD=1','-DCONFIG_LMS=1','-DCONFIG_RUN_SLOT=1','-DSLY_SHA256_STATS','-I.','-Iinclude',*src,'-o',str(exe)],cwd=ROOT,check=True)
 subprocess.run([str(exe)],cwd=ROOT,check=True)
+# A Cortex-M0 faults on a word access that isn't word-aligned: the bootloader's
+# code never casts a byte pointer to a wider type (memcpy instead). The tests may.
+# (clang's -Wcast-align is gcc's =strict: on whatever the host is)
+subprocess.run([cc,'-std=c11','-fsyntax-only','-Wcast-align' if 'clang' in Path(cc).name else '-Wcast-align=strict','-Werror','-DCONFIG_ECDSA=1','-DCONFIG_SMP=1','-DCONFIG_ENCRYPTED_IMAGES=1','-DCONFIG_REVOKE=1','-DCONFIG_BOOT_RECORD=1','-DCONFIG_LMS=1','-DCONFIG_RUN_SLOT=1','-DCONFIG_CARD_UPDATE=1','-DCONFIG_EXT_FLASH=1','-I.','-Iinclude',*[s for s in src if not s.startswith('tests/')]],cwd=ROOT,check=True)
+print('no casts that raise the alignment (-Wcast-align=strict)')
 # the console lock: the same core built with CONFIG_CONSOLE_AUTH
 exe2=out/('mimiboot_auth.exe' if os.name=='nt' else 'mimiboot_auth')
 src2=[s for s in src if not s.startswith('tests/test_') and not s.startswith('client/')]+['tests/test_auth.c']

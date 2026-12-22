@@ -13,6 +13,9 @@
  *     reset while it is on
  * It keeps a data cache that goes stale on an erase, as the real ones do, and
  * the Cortex-M7's (SIM_L1), which misses programming too.
+ * L4/G0/G4: a double-word can fail its ECC (a torn write): reading it sets
+ * ECCD and takes the NMI there and then, which asks mcu_flash_nmi(); an NMI
+ * the driver doesn't claim is what resets a real board.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -62,6 +65,12 @@ enum { ACR = 0x00, KEYR = 0x08, SR = 0x10, CR = 0x14, AR = 0xFF };
 #define E_WRP   (1u << 4)
 #define E_PROG  (1u << 3)
 static uint32_t half_at = 1, half;      /* the first word of a double-word, waiting for the second */
+#define ECCR    0x18
+#define ECC2R   0x1C                    /* G0B1: bank 2's */
+#define ECCD    (1u << 31)
+static uint8_t ecc_bad[SIZE / 8];       /* double-words whose ECC fails */
+static uint32_t eccr;
+static int nmis, nmis_unclaimed;
 #endif
 
 static void violate(const char* w) { violations++; why = w; fprintf(stderr, "  model: %s\n", w); }
@@ -85,6 +94,9 @@ static void erase_range(uint32_t start, uint32_t size) {
     if (start < WRP_END) { sr |= E_WRP; return; }
     memset(flash + start, 0xFF, size);
     memset(written + start / 8, 0, size / 8);
+#ifdef ECCR
+    memset(ecc_bad + start / 8, 0, size / 8);
+#endif
     busy = 3;
 }
 
@@ -136,6 +148,13 @@ uint32_t sim_rd(uint32_t a, unsigned bits) {
         } else {
             memcpy(&v, flash + off, bits / 8);
         }
+#ifdef ECCR
+        if (ecc_bad[off / 8]) {                         /* the NMI, taken right after the read */
+            eccr |= ECCD;
+            nmis++;
+            if (!mcu_flash_nmi()) nmis_unclaimed++;
+        }
+#endif
         return v;
     }
     if (a == 0xE000ED14u)                               /* CCR.DC */
@@ -147,6 +166,12 @@ uint32_t sim_rd(uint32_t a, unsigned bits) {
     switch (a - R) {
     case ACR: return acr;
     case CR: return cr;
+#ifdef ECCR
+    case ECCR: return eccr;
+#if SLY_STM32_BANK2_PAGE
+    case ECC2R: return 0;
+#endif
+#endif
     case SR: if (busy) { busy--; return sr | BSY; } return sr;
     }
     violate("read of an unexpected address");
@@ -206,6 +231,10 @@ void sim_wr(uint32_t a, uint32_t v, unsigned bits) {
         if (keys == 2) { cr &= ~LOCK; keys = 0; }
     } else if (reg == SR) {
         sr &= ~v;
+#ifdef ECCR
+    } else if (reg == ECCR) {
+        eccr &= ~(v & (3u << 30));                      /* ECCD, ECCC: write 1 to clear */
+#endif
     } else if (reg == AR) {
         ar = v;
     } else if (reg == CR) {
@@ -233,6 +262,12 @@ static bool seen(uint32_t off, uint32_t n, uint8_t v) {
     for (uint32_t i = 0; i < n; i++) if ((uint8_t)sim_rd(BASE + off + i, 8) != v) return false;
     return true;
 }
+#ifdef ECCR
+static bool all_zero(const uint8_t* b, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) if (b[i]) return false;
+    return true;
+}
+#endif
 /* an app or an earlier check read this: it is in the caches now */
 static void warm(uint32_t off, uint32_t n) { for (uint32_t i = 0; i < n; i += 4) (void)sim_rd(BASE + off + i, 32); }
 
@@ -309,6 +344,35 @@ int main(void) {
     /* arguments */
     CHECK(mcu_flash_program(S + 1, page, 8) == SLY_E_BADARG && mcu_flash_program(S, page, 1) == SLY_E_BADARG, "alignment");
     CHECK(mcu_flash_erase(SIZE, 1) == SLY_E_BADARG && mcu_flash_program(SIZE - 8, buf, 16) == SLY_E_BADARG, "past the end");
+
+#ifdef ECCR
+    /* ECC: a torn double-word in the middle of 64 bytes */
+    CHECK(mcu_flash_erase(S, N) == SLY_OK, "ECC: erase");
+    fill(page, 64, 5);
+    CHECK(mcu_flash_program(S, page, 64) == SLY_OK, "ECC: 64 bytes");
+    ecc_bad[(S + 24) / 8] = 1;
+    flash[S + 26] ^= 0x10;                              /* (what is really there: nobody knows) */
+    uint8_t got[64], want[64];
+    memcpy(want, page, 64);
+    memset(want + 24, 0, 8);
+    nmis = nmis_unclaimed = 0;
+    CHECK(mcu_flash_read(S, got, 64) == SLY_OK && !memcmp(got, want, 64), "ECC: read: the torn unit reads as zeros, the rest as written");
+    CHECK(mcu_flash_read(S + 27, got, 9) == SLY_OK && !memcmp(got, want + 27, 9), "ECC: and a read that starts inside it");
+    CHECK(nmis > 0 && nmis_unclaimed == 0 && !(eccr & ECCD), "ECC: every NMI the driver's, ECCD cleared");
+    CHECK(mcu_flash_read(S + 32, got, 32) == SLY_OK && !memcmp(got, page + 32, 32), "ECC: a clean read");
+    memset(page + 64, 0x3C, 8);
+    CHECK(mcu_flash_program(S + 16, page + 16, 16) == SLY_E_IO, "ECC: writing over it: refused");
+    memset(got, 0xFF, 16);
+    CHECK(mcu_flash_program(S + 16, got, 16) == SLY_OK, "ECC: ones over it: nothing to do");
+    CHECK(mcu_flash_program(S + 64, page + 64, 8) == SLY_OK && flash[S + 64] == 0x3C, "ECC: the unit after it: written");
+    CHECK(nmis_unclaimed == 0, "ECC: no NMI left to the fault handler");
+    eccr |= ECCD;
+    CHECK(!mcu_flash_nmi(), "ECC: an NMI outside a read is the fault handler's");
+    eccr = 0;
+    memset(ecc_bad + S / 8, 1, N / 8);                  /* a page half erased */
+    CHECK(mcu_flash_read(S, got, 64) == SLY_OK && all_zero(got, 64), "ECC: a torn erase reads as zeros");
+    CHECK(mcu_flash_erase(S, N) == SLY_OK && seen(S, 64, 0xFF) && nmis_unclaimed == 0, "ECC: and erases again, checked blank");
+#endif
 
     /* left as found */
     CHECK((cr & LOCK) && !(cr & (PG | ER)), "locked again");

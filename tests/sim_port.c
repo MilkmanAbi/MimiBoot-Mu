@@ -2,9 +2,11 @@
  * MimiBoot-Mu - simulated port for host tests
  *
  * Flash behaves like NOR: erase sets 0xFF, program can only clear bits.
- * Any erase/program can be made the moment the power fails: it is left half
- * done and control jumps back to the test, which then "powers up" again on
- * the same flash contents. RAM is an array at a fake 0x20000000 with the
+ * Any erase/program can be made the moment the power fails: it is left part
+ * done (sim.tear_keep bytes, sim.tear: cleanly, or with the unit in flight
+ * landing bit by bit, optionally bits that read back differently each time,
+ * or with ECC that fails) and control jumps back to the test, which then
+ * "powers up" again on the same flash contents. RAM is an array at a fake 0x20000000 with the
  * top 64 KB belonging to "the bootloader".
  */
 #include "tests/sim_port.h"
@@ -14,8 +16,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-uint8_t sim_flash[SIM_FLASH_SIZE];
-uint8_t sim_ram[SIM_RAM_SIZE];
+/* aligned like the target's memory, so that UBSan's alignment check (tests/run.py)
+ * stops at any access a Cortex-M0 would fault on */
+_Alignas(16) uint8_t sim_flash[SIM_FLASH_SIZE];
+_Alignas(16) uint8_t sim_ram[SIM_RAM_SIZE];
+static uint8_t weak[SIM_FLASH_SIZE];            /* bits a torn op left undecided (SIM_TEAR_WEAK) */
+static uint8_t ecc_bad[SIM_FLASH_SIZE / 8];     /* 8-byte units a torn op left failing their ECC (sim.ecc) */
+static bool torn_any;                           /* weak / ecc_bad may hold something */
 sim_t sim;
 
 // RFC 8032 test 1 key pair: a fixed key the tests sign with
@@ -94,6 +101,23 @@ static bool cut_now(void) {
     return sim.cut_at && sim.ops == sim.cut_at;
 }
 
+static uint32_t rnd(void) {                     // xorshift32: the same noise for the same seed
+    uint32_t x = sim.seed ? sim.seed : 0x2545F491u;
+    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+    return sim.seed = x;
+}
+
+static void untear(uint32_t off, size_t len) {  // erased or loaded: nothing undecided there any more
+    if (!torn_any) return;
+    memset(weak + off, 0, len);
+    for (uint32_t u = off / 8; u < (off + len + 7) / 8; u++) ecc_bad[u] = 0;
+}
+
+void sim_flash_load(const uint8_t* img) {
+    memcpy(sim_flash, img, SIM_FLASH_SIZE);
+    if (torn_any) { memset(weak, 0, sizeof weak); memset(ecc_bad, 0, sizeof ecc_bad); torn_any = false; }
+}
+
 static int f_read(uint32_t off, void* buf, size_t len) {
     if (off > SIM_FLASH_SIZE || len > SIM_FLASH_SIZE - off) return SLY_E_BADARG;
     sim.reads++;
@@ -101,7 +125,89 @@ static int f_read(uint32_t off, void* buf, size_t len) {
         return SLY_E_IO;
     if (sim.read_fail_len && off < sim.read_fail_off + sim.read_fail_len && off + len > sim.read_fail_off) return SLY_E_IO;
     memcpy(buf, sim_flash + off, len);
+    if (torn_any) {
+        uint8_t* o = buf;
+        bool guessed = false;
+        for (size_t i = 0; i < len; i++)
+            if (weak[off + i]) { o[i] = (uint8_t)((o[i] & ~weak[off + i]) | (rnd() & weak[off + i])); guessed = true; }
+        sim.weak_reads += guessed;
+        for (uint32_t u = off / 8; u < (off + len + 7) / 8; u++) {
+            if (!ecc_bad[u]) continue;
+            // the STM32 port's read: a unit whose ECC fails comes back as zeros
+            uint32_t a = u * 8 > off ? u * 8 : off, b = u * 8 + 8 < off + len ? u * 8 + 8 : off + (uint32_t)len;
+            memset(o + (a - off), 0, b - a);
+            sim.ecc_hits++;
+        }
+    }
     return SLY_OK;
+}
+
+// how far a cut operation got
+static size_t kept(size_t len) {
+    if (sim.tear_keep < 0) return len / 2;
+    return (size_t)sim.tear_keep < len ? (size_t)sim.tear_keep : len;
+}
+
+static size_t unit(void) { return sim.ecc ? 8 : sim.tear_unit ? sim.tear_unit : 4; }
+
+/* A sector erase that stops: the first `kept` bytes erased, and the rest as it
+ * was (CLEAN) or noise (NOISE: a real erase works on all cells at once, and
+ * many chips first program everything to 0, so old data, 0s and 1s mix). */
+static void torn_erase(uint32_t off, size_t len) {
+    size_t k = kept(len);
+    memset(sim_flash + off, 0xFF, k);
+    untear(off, k);
+    if (k == len) return;
+    if (sim.tear != SIM_TEAR_CLEAN)
+        for (size_t i = k; i < len; i++) {
+            sim_flash[off + i] = (uint8_t)rnd();
+            if (sim.tear == SIM_TEAR_WEAK) { weak[off + i] = 0xFF; torn_any = true; }
+        }
+    if (sim.ecc) {
+        for (uint32_t u = (off + (uint32_t)k) / 8; u < (off + (uint32_t)len) / 8; u++) ecc_bad[u] = 1;
+        torn_any = true;
+    }
+}
+
+static void put(uint32_t at, uint8_t v) {       // NOR: bits only go 1 -> 0; a bit programmed to 0 is settled
+    sim_flash[at] &= v;
+    if (torn_any) weak[at] &= v;
+}
+
+/* A program that stops after `kept` bytes. NOISE: the unit it stopped in is
+ * part done, each bit it was clearing either cleared or not (never a bit it
+ * wasn't clearing). ECC: that unit's code no longer matches. */
+static void torn_program(uint32_t off, const uint8_t* b, size_t len) {
+    size_t k = kept(len), u = unit(), a = k - k % u, end = a + u < len ? a + u : len;
+    for (size_t i = 0; i < (sim.tear == SIM_TEAR_CLEAN ? k : a); i++) put(off + (uint32_t)i, b[i]);
+    if (k == len) return;
+    bool moving = false;
+    for (size_t i = a; i < end; i++) {
+        uint8_t flight = (uint8_t)(sim_flash[off + i] & ~b[i]);   // bits it was clearing
+        if (!flight) continue;
+        moving = true;
+        if (sim.tear == SIM_TEAR_CLEAN) continue;
+        sim_flash[off + i] &= (uint8_t)~(flight & rnd());
+        if (sim.tear == SIM_TEAR_WEAK) { weak[off + i] |= flight; torn_any = true; }
+    }
+    if (sim.ecc && moving) { ecc_bad[(off + a) / 8] = 1; torn_any = true; }
+}
+
+/* ECC flash, as drivers/flash/stm32-flash.c writes it: a unit of all ones is
+ * skipped, one that already holds the value too; any other that isn't blank
+ * (or fails its ECC: it reads as zeros) can't be written again. The driver
+ * stops there, after writing the units before it: how many bytes those are. */
+static size_t ecc_writable(uint32_t off, const uint8_t* b, size_t len) {
+    for (size_t i = 0; i < len; i += 8) {
+        uint8_t old[8];
+        static const uint8_t ones[8] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+        if (!memcmp(b + i, ones, 8)) continue;
+        memcpy(old, sim_flash + off + i, 8);
+        if (torn_any && ecc_bad[(off + i) / 8]) memset(old, 0, 8);
+        if (!memcmp(old, b + i, 8)) continue;
+        if (memcmp(old, ones, 8)) return i;
+    }
+    return len;
 }
 
 // like the real port: the stage 1 that is running can't write over itself
@@ -118,10 +224,11 @@ static int f_erase(uint32_t off, size_t len) {
     if (sim.write_fail_at && sim.ops + 1 == sim.write_fail_at) { sim.ops++; return SLY_E_IO; }
     for (size_t s = 0; s < len; s += 4096) {
         if (cut_now()) {
-            memset(sim_flash + off + s, 0xFF, 2048);    // a sector half erased
+            torn_erase(off + (uint32_t)s, 4096);
             power_fail();
         }
         memset(sim_flash + off + s, 0xFF, 4096);
+        untear(off + (uint32_t)s, 4096);
         sim.erases++;
     }
     return SLY_OK;
@@ -136,12 +243,14 @@ static int f_program(uint32_t off, const void* buf, size_t len) {
         for (size_t i = 0; i < len; i++)
             if (sim_flash[off + i] != 0xFF) return SLY_E_IO;
     const uint8_t* b = buf;
+    size_t ok = sim.ecc ? ecc_writable(off, b, len) : len, n = ok;
     if (cut_now()) {
-        for (size_t i = 0; i < len / 2; i++) sim_flash[off + i] &= b[i];
+        torn_program(off, b, n);
         power_fail();
     }
-    for (size_t i = 0; i < len; i++) sim_flash[off + i] &= b[i];     // NOR: bits only go 1 -> 0
+    for (size_t i = 0; i < n; i++) put(off + (uint32_t)i, b[i]);
     sim.programs++;
+    if (ok < len) return SLY_E_IO;
     return SLY_OK;
 }
 
@@ -151,12 +260,14 @@ static int floor_program(uint32_t off, const void* buf, size_t len) {
     if (off < 0xF000 || off + len > 0x10000 || off % 16 || len % 16) return SLY_E_BADARG;
     if (sim.fail_writes || sim.floor_locked) return SLY_E_IO;
     const uint8_t* b = buf;
+    size_t ok = sim.ecc ? ecc_writable(off, b, len) : len, n = ok;
     if (cut_now()) {
-        for (size_t i = 0; i < len / 2; i++) sim_flash[off + i] &= b[i];
+        torn_program(off, b, n);
         power_fail();
     }
-    for (size_t i = 0; i < len; i++) sim_flash[off + i] &= b[i];
+    for (size_t i = 0; i < n; i++) put(off + (uint32_t)i, b[i]);
     sim.programs++;
+    if (ok < len) return SLY_E_IO;
     return SLY_OK;
 }
 static const sly_floor_store_t floor_store = { .off = 0xF000, .size = 0x1000, .entry = 16, .read = f_read, .program = floor_program };
@@ -167,10 +278,11 @@ static int floor_erase(uint32_t off, size_t len) {
     if (off < 0xF000 || off + len > 0x10000 || off % 0x800 || len % 0x800) return SLY_E_BADARG;
     if (sim.fail_writes || sim.floor_locked) return SLY_E_IO;
     if (cut_now()) {
-        memset(sim_flash + off, 0xFF, len / 2);
+        torn_erase(off, len);
         power_fail();
     }
     memset(sim_flash + off, 0xFF, len);
+    untear(off, len);
     sim.erases++;
     return SLY_OK;
 }
@@ -342,12 +454,14 @@ sly_platform_t sim_port = {
 
 void sim_reset(void) {
     memset(sim_flash, 0xFF, sizeof(sim_flash));
+    if (torn_any) { memset(weak, 0, sizeof weak); memset(ecc_bad, 0, sizeof ecc_bad); torn_any = false; }
     memset(sim_ram, 0, sizeof(sim_ram));
     memset(&sim, 0, sizeof(sim));
     sim.arch = SLY_ARCH_ARM;
     sim.reset_cause = SLY_RESET_POWER;
     sim.fault_slot = -1;
     sim.stage1_slot = -1;
+    sim.tear_keep = -1;
     sim_trust.require_signature = false;
     sim_trust.keys = &keyring;
     sim_port.store = &floor_store;

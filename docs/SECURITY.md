@@ -443,8 +443,13 @@ above the floor.
 
 ## Faults
 
-A HardFault or NMI in the bootloader (a flash ECC error, a bus error reading a
-damaged slot, a bug) resets the chip instead of hanging. If the fault happened
+On STM32 L4/G0/G4 a double-word a power cut caught half written fails its ECC.
+The bootloader reads the flash through the driver, which takes the NMI that
+raises and reads the unit as zeros (never a valid record, never written over),
+so a torn boot log record is skipped like on any other flash.
+
+Any other HardFault or NMI in the bootloader (a bus error reading a damaged
+slot, a bug) resets the chip instead of hanging. If the fault happened
 while an image was being checked, a note in RAM that survives the reset names
 the slot, and the next boot marks it bad (`CPU fault while checking`) and
 falls back.

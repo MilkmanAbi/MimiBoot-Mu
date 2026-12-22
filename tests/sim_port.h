@@ -16,12 +16,26 @@ typedef enum {
     SIM_NONE, SIM_BOOTED, SIM_POWERCUT, SIM_REBOOT, SIM_ROM, SIM_CONSOLE_IDLE, SIM_RETURNED,
 } sim_outcome_t;
 
+/* how the erase/program the power cut is left (sim.tear) */
+enum {
+    SIM_TEAR_CLEAN,     /* exactly tear_keep bytes went through, the rest is as it was */
+    SIM_TEAR_NOISE,     /* the program unit in flight lands half way, bit by bit (only 1 -> 0, by NOR's rules); a torn erase leaves noise */
+    SIM_TEAR_WEAK,      /* as NOISE, and those bits read back differently every time until erased or programmed to 0 */
+};
+
 typedef struct {
     jmp_buf* jmp;
     sim_outcome_t outcome;
     // flash accounting / fault injection
     uint32_t ops, cut_at;       /* cut the power at the cut_at-th erase/program (0 = never) */
     uint32_t erases, programs;
+    int32_t tear_keep;          /* bytes of the cut erase/program that got through (sim_reset: -1, half of it) */
+    uint8_t tear;               /* SIM_TEAR_* (sim_reset: clean) */
+    uint8_t tear_unit;          /* the program unit NOISE lands in, bytes (0: 4; 8 with ecc) */
+    bool ecc;                   /* like L4/G0/G4: 8-byte units written once per erase, and a torn one fails its ECC:
+                                   the port reads it as zeros (drivers/flash/stm32-flash.c) */
+    uint32_t seed;              /* the noise's random numbers */
+    uint32_t weak_reads, ecc_hits;          /* reads that got a guess / a unit that failed its ECC */
     bool fail_writes;           /* every erase/program returns an error */
     uint32_t read_fail_off, read_fail_len;  /* reads touching this range return an error (a chip that doesn't answer) */
     bool write_once;            /* like ECC flash: programming a page that isn't blank fails */
@@ -69,6 +83,7 @@ extern sly_boot_t sim_boot;
 extern const uint8_t sim_test_secret[32], sim_test_public[32];
 
 void sim_reset(void);
+void sim_flash_load(const uint8_t* img);    /* flash = img, nothing torn (a snapshot taken before a cut) */
 void sim_lms(const uint8_t* pub, const uint8_t* s1_pub);     /* LMS image / stage-1 keys (NULL: none) */
 void sim_two_stage(bool on, const uint8_t s1_public[32]);   /* slots c, d -> s1a, s1b; NULL key: keep */
 void sim_run_slot_mode(bool on);  /* CONFIG_RUN_SLOT: slots a, b, g on "another chip", images run from slot 3 (sim_reset: off) */

@@ -13,6 +13,15 @@
  * Units whose new value is all ones are skipped ("0xFF programs nothing"):
  * that keeps ECC parts writable in the core's page-padded writes.
  *
+ * ECC (L4, G0, G4): a double-word a power cut caught half written, or a page
+ * half erased, fails its ECC, and reading it raises an NMI. The fault handler
+ * resets, and the log and config are read before anything else at the next
+ * boot: the board would reset forever. So the bootloader reads the flash
+ * through mcu_flash_read(): while it reads, the NMI is the driver's
+ * (mcu_flash_nmi() clears ECCD), and a unit that failed reads as zeros. Zeros
+ * are never blank, so never written again (ECC flash can't anyway), and never
+ * a valid record or image: the same as a torn unit on flash without ECC.
+ *
  * The caches in front of the flash (F2, F4, L4, G4; the G0 has the instruction
  * one) don't notice an erase, and on F4, L4 and G4 the data cache can be
  * corrupted by a read while the flash is being written (errata "Data cache
@@ -172,11 +181,77 @@ static void refetch(uint32_t addr, uint32_t len) {
 #endif
 }
 
-static void fetch(uint32_t addr, uint8_t out[8]) {
-    for (unsigned i = 0; i < UNIT; i += 2) {
-        uint16_t v = RD16(addr + i);
-        memcpy(out + i, &v, 2);
+/* [addr, addr + n) into out: through volatile half-word reads (the driver's
+ * own checks), or memcpy (the bootloader's reads: images are hashed through it) */
+static void copy(uint8_t* out, uint32_t addr, size_t n, bool fast) {
+#ifndef SLY_HOST_SIM
+    if (fast) { memcpy(out, (const void*)(uintptr_t)addr, n); return; }
+#else
+    (void)fast;
+#endif
+    for (size_t i = 0; i < n; i++)
+        out[i] = (uint8_t)(RD16((addr + (uint32_t)i) & ~1u) >> (((addr + (uint32_t)i) & 1u) * 8));
+}
+
+#if defined(SLY_STM32_FLASH_L4G0G4)
+#define ECCR      (F + 0x18)
+#define ECCR_ECCD (1u << 31)                /* write 1 to clear (ECCC too; ECCIE is kept) */
+#if SLY_STM32_BANK2_PAGE
+#define ECC2R     (F + 0x1C)                /* G0B1/G0C1: bank 2 has its own */
+#endif
+static volatile bool ecc_reading, ecc_failed;
+
+bool mcu_flash_nmi(void) {
+    if (!ecc_reading) return false;         // not during a read of ours: the fault handler's
+    bool ours = false;
+    uint32_t e = RD32(ECCR);
+    if (e & ECCR_ECCD) { WR32(ECCR, e); ours = true; }
+#ifdef ECC2R
+    e = RD32(ECC2R);
+    if (e & ECCR_ECCD) { WR32(ECC2R, e); ours = true; }
+#endif
+    if (ours) ecc_failed = true;
+    return ours;
+}
+
+/* false if a unit failed its ECC: those read as zeros */
+static bool read_units(uint8_t* out, uint32_t addr, size_t n, bool fast) {
+    ecc_failed = false;
+    ecc_reading = true;
+    copy(out, addr, n, fast);
+    BARRIER();                              // an NMI the reads raised is taken before the check
+    bool clean = !ecc_failed;
+    for (uint32_t a = addr; !clean && a < addr + n;) {     // again by units: which ones
+        uint32_t end = (a & ~7u) + 8 < addr + n ? (a & ~7u) + 8 : addr + (uint32_t)n;
+        ecc_failed = false;
+        copy(out + (a - addr), a, end - a, false);
+        BARRIER();
+        if (ecc_failed) memset(out + (a - addr), 0, end - a);
+        a = end;
     }
+    ecc_reading = false;
+    return clean;
+}
+
+int mcu_flash_read(uint32_t off, void* buf, size_t len) {
+    if (off > SLY_FLASH_SIZE || len > SLY_FLASH_SIZE - off) return SLY_E_BADARG;
+    read_units(buf, SLY_FLASH_BASE + off, len, true);
+    return SLY_OK;
+}
+
+static bool blank(uint32_t addr, uint32_t len) {
+    static const uint8_t ones[32] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+                                      0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+    for (uint32_t i = 0; i < len; i += 32) {
+        uint8_t b[32];
+        if (!read_units(b, addr + i, 32, false) || memcmp(b, ones, 32)) return false;
+    }
+    return true;
+}
+#else
+static bool read_units(uint8_t* out, uint32_t addr, size_t n, bool fast) {
+    copy(out, addr, n, fast);
+    return true;
 }
 
 static bool blank(uint32_t addr, uint32_t len) {
@@ -184,6 +259,9 @@ static bool blank(uint32_t addr, uint32_t len) {
         if (RD32(addr + i) != 0xFFFFFFFFu) return false;
     return true;
 }
+#endif
+
+static void fetch(uint32_t addr, uint8_t out[8]) { read_units(out, addr, UNIT, false); }
 
 static int erase_one(uint32_t idx, uint32_t start) {
     int rc;

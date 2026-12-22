@@ -185,7 +185,13 @@ void Reset_Handler(void) {
 #endif
 __attribute__((section(".noinit"))) static volatile uint32_t crumb[3];
 
+/* a flash driver that reads through ECC errors (stm32-flash.c on L4/G0/G4) has its own */
+__attribute__((weak)) bool mcu_flash_nmi(void) { return false; }
+
 __attribute__((used)) void sly_cm_fault(void) {      // (the relay's asm names it: link-time optimisation can't see that)
+    uint32_t ipsr;
+    __asm volatile("mrs %0, ipsr" : "=r"(ipsr));
+    if ((ipsr & 0x1FFu) == 2 && mcu_flash_nmi()) return;    // an NMI from an ECC error the read expects: carry on
     uint32_t s = sly_checking_slot;
     crumb[0] = CRUMB_MAGIC;
     crumb[1] = s;
@@ -267,9 +273,13 @@ __attribute__((section(".isr_vector"), used)) const void* const sly_vectors[N_VE
 
 /* ---- flash ------------------------------------------------------------------- */
 static int f_read(uint32_t off, void* buf, size_t n) {
+#if defined(SLY_STM32_FLASH_L4G0G4)
+    return mcu_flash_read(off, buf, n);         // a unit that fails its ECC reads as zeros, not a reset
+#else
     if (off > SLY_FLASH_SIZE || n > SLY_FLASH_SIZE - off) return SLY_E_BADARG;
     memcpy(buf, (const void*)(uintptr_t)(SLY_FLASH_BASE + off), n);
     return SLY_OK;
+#endif
 }
 /* Never the bootloader itself: the boot region (stage 0 and the store, in a
  * two-stage build), the stage 1 that is running, and from an app, either
