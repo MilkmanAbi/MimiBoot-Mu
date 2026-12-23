@@ -1,5 +1,7 @@
 # MimiBoot-Mu
 
+> This project was made using code I was donated from scrapped projects and friends - not a one off entirely vibecoded project either, I actively use this for my own projects and school assignments. I just have a really specific and weird set of requirements that prompted making this. I am gonna be maintaining this project since like yk... I use it? Ye. Idk.
+
 A bootloader for microcontrollers that you configure like the Linux kernel. Pick a
 board, switch features on or off, build. What you don't pick isn't in the binary.
 
